@@ -19,7 +19,6 @@ const ID='filme_'+sala,ROOM='cinema_'+sala;
 
 const cria=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
 const figura=(p,cls='i')=>{const e=cria('div',cls);e.innerHTML=boneco(p);return e};
-const CABINE={n:'Cabine',b:6,c:0};
 function linha(m){if(m.aviso)return cria('div','m av',String(m.aviso).slice(0,120));const p=limpaPessoa(m.p),l=cria('div','m');l.append(figura(p));const d=cria('div');d.append(cria('strong','',p.n),document.createTextNode(String(m.txt).slice(0,160)));l.append(d);return l}
 function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60;cx.append(linha(m));while(cx.children.length>150)cx.firstChild.remove();if(fim)cx.scrollTop=cx.scrollHeight}
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
@@ -33,10 +32,13 @@ function cabine(){
  const ac=new AudioContext(),pessoas=new Map(),fora=new Set(),ritmo=new Map();let vdo,filme=null,pausado=false,mudoV,mudoA;
  const aviso=t=>{$('aviso').textContent=t||'';$('aviso').hidden=!t};
  const manda=(d,para)=>{try{vdo?.sendData({cinema:1,...d},para)}catch{}};
- const lista=()=>[...pessoas].map(([id,p])=>({n:p.n,b:p.b,c:p.c}));
+ let eu;try{eu=JSON.parse(localStorage.dono)}catch{}eu=limpaPessoa(eu||{n:'Cabine',b:6,c:0});
+ const lista=()=>[eu,...pessoas.values()].map(p=>({n:p.n,b:p.b,c:p.c}));
+ function meu(){eu.b=daVez(eu.b,$('tema').value);const s=$('meuB');s.replaceChildren();BONECOS.forEach(([n],i)=>{if(daVez(i,$('tema').value)===i)s.append(new Option(n,i))});s.value=eu.b;$('meuN').value=eu.n;$('meu').innerHTML=boneco(eu);localStorage.dono=JSON.stringify(eu)}
+ $('meuB').onchange=()=>{eu.b=+$('meuB').value;meu();estado()};$('meuN').onchange=()=>{eu=limpaPessoa({...eu,n:$('meuN').value||'Cabine'});meu();estado()};
  const estado=para=>manda({t:'estado',nome:$('nome').value.trim(),filme:!!filme,pausado,gente:lista()},para);
  $('copiar').onclick=async()=>{await navigator.clipboard.writeText($('link').value);$('copiar').textContent='Copiado';setTimeout(()=>$('copiar').textContent='Copiar',1500)};
- $('tema').onchange=()=>{localStorage.tema=$('tema').value;link();for(const p of pessoas.values())p.b=daVez(p.b,$('tema').value);pinta();estado()};
+ $('tema').onchange=()=>{localStorage.tema=$('tema').value;link();meu();for(const p of pessoas.values())p.b=daVez(p.b,$('tema').value);pinta();estado()};
  $('nome').value=localStorage.nome||'';$('nome').onchange=()=>{localStorage.nome=$('nome').value;estado()};
  $('q').value=localStorage.q||'3500';$('q').onchange=()=>{localStorage.q=$('q').value;vdo?.updatePublisherMedia({videoBitrate:$('q').value+'kbps'})};
  function pinta(){$('qtd').textContent=pessoas.size;const cx=$('gente');cx.replaceChildren();if(!pessoas.size)cx.append(cria('p','','Ninguém ainda. Manda o link para a galera.'));
@@ -48,7 +50,7 @@ function cabine(){
  function chegou(id,d){const agora=Date.now();
   if(d.t==='oi'){const cid=String(d.cid||'').slice(0,40);if(fora.has(cid)){manda({t:'fora'},id);setTimeout(()=>pcDe(id)?.close(),400);return}
    if(pessoas.has(id))return estado(id);const p={...limpaPessoa(d.p),cid};p.b=daVez(p.b,$('tema').value);for(const [i,x] of pessoas)if(x.cid===cid)pessoas.delete(i);
-   const nomes=new Set(['Cabine',...[...pessoas.values()].map(x=>x.n)]);if(nomes.has(p.n)){let k=2;while(nomes.has(p.n.slice(0,10)+' '+k))k++;p.n=p.n.slice(0,10)+' '+k}
+   const nomes=new Set([eu.n,...[...pessoas.values()].map(x=>x.n)]);if(nomes.has(p.n)){let k=2;while(nomes.has(p.n.slice(0,10)+' '+k))k++;p.n=p.n.slice(0,10)+' '+k}
    pessoas.set(id,p);pinta();fala({aviso:p.n+' entrou'});return estado()}
   const p=pessoas.get(id);if(!p)return;const r=ritmo.get(id)||{m:[],p:0};ritmo.set(id,r);
   if(d.t==='tchau')return sai(id);
@@ -56,8 +58,8 @@ function cabine(){
   if(d.t==='pausa'&&filme&&!pausado&&agora-r.p>20000){r.p=agora;$('quem').textContent=p.n+' pediu pausa';$('pedido').hidden=false;plim(ac);document.title='⏸ '+p.n+' pediu pausa';fala({aviso:p.n+' pediu pausa'})}}
  const some=()=>{$('pedido').hidden=true;document.title='Cabine'};
  function pausa(x){pausado=x;some();$('alterna').textContent=x?'Avisar que voltou':'Avisar que pausei';fala({aviso:x?'Pausado, já volta':'Voltou!'});estado()}
- $('pausei').onclick=()=>pausa(true);$('alterna').onclick=()=>pausa(!pausado);$('ignora').onclick=()=>{some();fala({aviso:'Cabine: segura aí, agora não dá'})};
- $('falaD').onsubmit=e=>{e.preventDefault();const txt=$('txtD').value.trim();if(txt)fala({p:CABINE,txt});$('txtD').value=''};
+ $('pausei').onclick=()=>pausa(true);$('alterna').onclick=()=>pausa(!pausado);$('ignora').onclick=()=>{some();fala({aviso:eu.n+': segura aí, agora não dá'})};
+ $('falaD').onsubmit=e=>{e.preventDefault();const txt=$('txtD').value.trim();if(txt)fala({p:{n:eu.n,b:eu.b,c:eu.c},txt});$('txtD').value=''};
  async function abre(){
   const c=document.createElement('canvas');c.width=1280;c.height=720;const x=c.getContext('2d');setInterval(()=>{if(!filme)x.fillRect(0,0,1280,720)},500);
   mudoV=c.captureStream(5).getVideoTracks()[0];mudoA=ac.createMediaStreamDestination().stream.getAudioTracks()[0];
@@ -67,7 +69,7 @@ function cabine(){
   await vdo.connect();await vdo.joinRoom({room:ROOM,password:sala});
   await vdo.publish(new MediaStream([mudoV,mudoA]),{streamID:ID,room:ROOM,password:sala,media:{video:{maxBitrate:$('q').value+'kbps'},audio:{maxBitrate:'192kbps'}}});
   $('dono').dataset.no='ar'}
- pinta();document.title='Cabine';abre().catch(e=>aviso('Não consegui abrir a sala: '+e.message+'. Atualiza a página.'));
+ meu();pinta();document.title='Cabine';abre().catch(e=>aviso('Não consegui abrir a sala: '+e.message+'. Atualiza a página.'));
  async function troca(v,a){const s=vdo.localStream;for(const [k,t] of [['video',v],['audio',a]]){const antigo=s.getTracks().find(x=>x.kind===k);if(antigo&&antigo!==t)await vdo.replaceTrack(antigo,t)}}
  $('comecar').onclick=async()=>{aviso();ac.resume();let f;
   try{f=await navigator.mediaDevices.getDisplayMedia({
@@ -93,7 +95,7 @@ function plateia(){
  const v=$('filme');let vdo,est={nome:'',filme:false,pausado:false,gente:[]},dentro=false,expulso=false,ligado=false,janela=null,novas=0,ac,ganho,fonte;
  let eu;try{eu=JSON.parse(localStorage.eu)}catch{}eu=eu?limpaPessoa(eu):{n:'',b:Math.random()*BASE|0,c:Math.random()*CORES.length|0};const tema=new URLSearchParams(location.search).get('tema')??TEMA_ATUAL;eu.b=daVez(eu.b,tema);const cid=sessionStorage.cid||(sessionStorage.cid=crypto.randomUUID());
  $('texto').textContent='Escolhe seu bonequinho, senta no sofá e deixa a voz rolando na Sala 1.';$('entrada').hidden=false;document.body.classList.add('entrando');$('apelido').value=eu.n==='Sem nome'?'':eu.n;
- const senta=l=>{const f=$('fila');f.replaceChildren();const ps=l.map(limpaPessoa).slice(0,12).map(p=>{const e=cria('div','pes'),g=cria('div','fig');g.innerHTML=boneco(p,false);if(p.b>=BASE){g.firstChild.classList.add('esp');e.classList.add('gr')}const n=cria('span','',p.n);n.style.color=CORES[p.c];e.append(n,g);return e});ps.splice(Math.ceil(ps.length/2),0,$('tpip').content.cloneNode(true));f.append(...ps)};
+ const senta=(l,onde='fila')=>{const f=$(onde);f.replaceChildren();const ps=l.map(limpaPessoa).slice(0,12).map(p=>{const e=cria('div','pes'),g=cria('div','fig');g.innerHTML=boneco(p,false);if(p.b>=BASE){g.firstChild.classList.add('esp');e.classList.add('gr')}const n=cria('span','',p.n);n.style.color=CORES[p.c];e.append(n,g);return e});ps.splice(Math.ceil(ps.length/2),0,$('tpip').content.cloneNode(true));f.append(...ps)};
  const prova=()=>{[...$('escB').children,...$('escE').children].forEach(b=>{const i=+b.dataset.b;b.classList.toggle('on',i===eu.b);b.innerHTML=boneco({b:i,c:eu.c});b.setAttribute('aria-pressed',i===eu.b)});[...$('escC').children].forEach((b,i)=>{b.classList.toggle('on',i===eu.c);b.setAttribute('aria-pressed',i===eu.c)});senta([{...eu,n:$('apelido').value||'Você'}])};
  BONECOS.forEach(([n],i)=>{if(daVez(i,tema)!==i)return;const b=cria('button');b.dataset.b=i;b.setAttribute('aria-label',n);b.title=n;b.onclick=()=>{eu.b=i;prova()};$(i<BASE?'escB':'escE').append(b)});if(TEMAS[tema]){$('espN').textContent='Especial da sessão: '+TEMAS[tema].nome;$('esp').hidden=false}CORES.forEach((c,i)=>{const b=cria('button');b.style.background=c;b.setAttribute('aria-label','Cor '+(i+1));b.onclick=()=>{eu.c=i;prova()};$('escC').append(b)});
  $('apelido').oninput=prova;$('apelido').onkeydown=e=>{if(e.key==='Enter')$('entrar').click()};prova();
@@ -103,7 +105,7 @@ function plateia(){
  $('vol').value=localStorage.vol||100;$('vol').oninput=volume;$('volt').textContent=$('vol').value+'%';
  function mostra(){if(!dentro||expulso)return;const passa=est.filme&&ligado&&!!v.srcObject;$('tela').hidden=!passa;$('espera').hidden=$('lobby').hidden=passa;$('pausado').hidden=!est.pausado;if(!passa&&janela)janela.close();if(!passa&&document.pictureInPictureElement===v)document.exitPictureInPicture().catch(()=>{});
   $('titulo').textContent=est.nome||'Cinema';$('agora').textContent=est.nome;document.title=est.nome||'Cinema';$('quantos').textContent=est.gente.length===1?'1 pessoa na sala':est.gente.length+' pessoas na sala';
-  $('texto').textContent=!ligado?'Procurando a sessão. Ela abre aqui sozinha.':est.filme?'Já vai aparecer...':'Você entrou. O filme aparece aqui assim que começar.';senta(est.gente.length?est.gente:[eu]);if(passa&&v.paused)v.play().catch(()=>{v.muted=true;v.play()})}
+  $('texto').textContent=!ligado?'Procurando a sessão. Ela abre aqui sozinha.':est.filme?'Já vai aparecer...':'Você entrou. O filme aparece aqui assim que começar.';senta(est.gente.length?est.gente:[eu]);senta(est.gente,'filaF');if(passa&&v.paused)v.play().catch(()=>{v.muted=true;v.play()})}
  const pedir=async()=>{if(!vdo||expulso)return;try{vdo.stopViewing(ID)}catch{}try{await vdo.view(ID,{audio:true,video:true})}catch{}};
  const vivo=()=>[...pcs].some(p=>['new','connected','connecting','disconnected'].includes(p.connectionState));
  $('entrar').onclick=async()=>{const n=$('apelido').value.trim();if(!n){$('apelido').focus();$('texto').textContent='Coloca um nome para entrar.';return}
