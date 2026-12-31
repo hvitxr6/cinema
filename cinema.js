@@ -23,6 +23,12 @@ function linha(m){if(m.aviso)return cria('div','m av',String(m.aviso).slice(0,12
 function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60;cx.append(linha(m));while(cx.children.length>150)cx.firstChild.remove();if(fim)cx.scrollTop=cx.scrollHeight}
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
+// Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
+const VERSAO=7;
+async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
+function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
+versaoNova().then(n=>n&&!window.ocupado&&renova(n));
+
 if(dono)cabine();else if(sala.length<12){$('texto').textContent='Esse link está incompleto. Pede o link da sessão para quem vai transmitir.'}else plateia();
 
 function cabine(){
@@ -36,7 +42,7 @@ function cabine(){
  const lista=()=>[eu,...pessoas.values()].map(p=>({n:p.n,b:p.b,c:p.c}));
  function meu(){eu.b=daVez(eu.b,$('tema').value);const s=$('meuB');s.replaceChildren();BONECOS.forEach(([n],i)=>{if(daVez(i,$('tema').value)===i)s.append(new Option(n,i))});s.value=eu.b;$('meuN').value=eu.n;$('meu').innerHTML=boneco(eu);localStorage.dono=JSON.stringify(eu)}
  $('meuB').onchange=()=>{eu.b=+$('meuB').value;meu();estado()};$('meuN').onchange=()=>{eu=limpaPessoa({...eu,n:$('meuN').value||'Cabine'});meu();estado()};
- const estado=para=>manda({t:'estado',nome:$('nome').value.trim(),filme:!!filme,pausado,gente:lista()},para);
+ const estado=para=>manda({t:'estado',v:VERSAO,nome:$('nome').value.trim(),filme:!!filme,pausado,gente:lista()},para);
  $('copiar').onclick=async()=>{await navigator.clipboard.writeText($('link').value);$('copiar').textContent='Copiado';setTimeout(()=>$('copiar').textContent='Copiar',1500)};
  $('tema').onchange=()=>{localStorage.tema=$('tema').value;link();meu();for(const p of pessoas.values())p.b=daVez(p.b,$('tema').value);pinta();estado()};
  $('nome').value=localStorage.nome||'';$('nome').onchange=()=>{localStorage.nome=$('nome').value;estado()};
@@ -81,14 +87,15 @@ function cabine(){
   if(v.getSettings().displaySurface==='monitor')return larga('Tela inteira leva junto o som do Discord. Escolhe a aba ou a janela do filme.');
   if(!a)return larga('Veio sem som. Escolhe de novo e liga a opção de compartilhar o áudio, no rodapé da janelinha.');
   if(!$('dono').dataset.no)return larga('A sala ainda está abrindo. Espera uns segundos e tenta de novo.');
-  v.contentHint='motion';a.contentHint='music';v.addEventListener('ended',parar);filme=f;pausado=false;await troca(v,a);
+  window.ocupado=true;v.contentHint='motion';a.contentHint='music';v.addEventListener('ended',parar);filme=f;pausado=false;await troca(v,a);
   $('previa').srcObject=f;$('comecar').hidden=true;$('parar').hidden=$('alterna').hidden=false;$('alterna').textContent='Avisar que pausei';medir(f);estado()};
  function medir(f){$('somcx').hidden=false;const n=ac.createAnalyser();n.fftSize=1024;const src=ac.createMediaStreamSource(new MediaStream(f.getAudioTracks()));src.connect(n);const d=new Float32Array(1024);
   const passo=()=>{if(filme!==f)return src.disconnect();n.getFloatTimeDomainData(d);const r=Math.sqrt(d.reduce((s,x)=>s+x*x,0)/1024);$('nivel').style.width=Math.min(100,Math.max(0,(20*Math.log10(r+1e-6)+60)*1.9))+'%';setTimeout(passo,60)};passo()}
- async function parar(){const f=filme;if(!f)return;filme=null;pausado=false;some();await troca(mudoV,mudoA);f.getTracks().forEach(t=>t.stop());$('previa').srcObject=null;$('comecar').hidden=false;$('parar').hidden=$('alterna').hidden=$('somcx').hidden=true;$('envio').textContent='Nada ainda';estado()}
+ async function parar(){const f=filme;if(!f)return;filme=null;window.ocupado=false;pausado=false;some();await troca(mudoV,mudoA);f.getTracks().forEach(t=>t.stop());$('previa').srcObject=null;$('comecar').hidden=false;$('parar').hidden=$('alterna').hidden=$('somcx').hidden=true;$('envio').textContent='Nada ainda';estado()}
  $('parar').onclick=parar;addEventListener('beforeunload',e=>{if(filme)e.preventDefault()});
- let antes=0,t0=performance.now();setInterval(async()=>{let b=0,q='';for(const pc of pcs){if(['closed','failed'].includes(pc.connectionState)){pcs.delete(pc);continue}(await pc.getStats()).forEach(r=>{if(r.type==='outbound-rtp'){b+=r.bytesSent;if(r.kind==='video'&&r.frameWidth)q=r.frameWidth+'x'+r.frameHeight}})}
-  const t=performance.now();if(filme&&q)$('envio').textContent=q+', '+(Math.max(0,b-antes)*8/(t-t0)/1000).toFixed(1).replace('.',',')+' Mbps no total';antes=b;t0=t;
+ setInterval(async()=>{if(await versaoNova())aviso(filme?'Saiu uma versão nova da página. Atualiza quando encerrar a sessão.':'Saiu uma versão nova da página. Aperta F5 para atualizar.')},180000);
+ let antes=0,t0=performance.now();setInterval(async()=>{let b=0,q='',lim='';const fps=[];for(const pc of pcs){if(['closed','failed'].includes(pc.connectionState)){pcs.delete(pc);continue}(await pc.getStats()).forEach(r=>{if(r.type==='outbound-rtp'){b+=r.bytesSent;if(r.kind==='video'&&r.frameWidth){q=r.frameWidth+'x'+r.frameHeight;fps.push(r.framesPerSecond||0);if(r.qualityLimitationReason==='bandwidth')lim='internet no limite';else if(r.qualityLimitationReason==='cpu'&&!lim)lim='PC no limite'}}})}
+  const t=performance.now();if(filme&&q)$('envio').textContent=q+', '+(Math.max(0,b-antes)*8/(t-t0)/1000).toFixed(1).replace('.',',')+' Mbps no total, '+Math.round(Math.min(...fps))+' quadros/s'+(lim?' ('+lim+')':'');antes=b;t0=t;
   for(const id of [...pessoas.keys()]){const pc=pcDe(id);if(!pc||['closed','failed'].includes(pc.connectionState))sai(id)}},2000)}
 
 function plateia(){
@@ -109,13 +116,13 @@ function plateia(){
  const pedir=async()=>{if(!vdo||expulso)return;try{vdo.stopViewing(ID)}catch{}try{await vdo.view(ID,{audio:true,video:true})}catch{}};
  const vivo=()=>[...pcs].some(p=>['new','connected','connecting','disconnected'].includes(p.connectionState));
  $('entrar').onclick=async()=>{const n=$('apelido').value.trim();if(!n){$('apelido').focus();$('texto').textContent='Coloca um nome para entrar.';return}
-  eu=limpaPessoa({...eu,n});localStorage.eu=JSON.stringify(eu);$('entrada').hidden=true;document.body.classList.remove('entrando');dentro=true;mostra();
+  eu=limpaPessoa({...eu,n});localStorage.eu=JSON.stringify(eu);window.ocupado=true;$('entrada').hidden=true;document.body.classList.remove('entrando');dentro=true;mostra();
   vdo=novo();
   vdo.addEventListener('track',e=>{const t=e.detail.track;if(!v.srcObject)v.srcObject=new MediaStream();const s=v.srcObject;s.getTracks().filter(x=>x.kind===t.kind&&x!==t).forEach(x=>s.removeTrack(x));s.addTrack(t);if(t.kind==='audio'){if(fonte){fonte.disconnect();fonte=null}volume()}mostra()});
   vdo.addEventListener('dataChannelOpen',()=>manda({t:'oi',p:eu,cid}));
   vdo.addEventListener('peerDisconnected',()=>{ligado=false;mostra()});
   vdo.addEventListener('dataReceived',e=>{const d=e.detail.data;if(!d||d.cinema!==1)return;
-   if(d.t==='estado'){ligado=true;est={nome:String(d.nome||'').slice(0,80),filme:!!d.filme,pausado:!!d.pausado,gente:Array.isArray(d.gente)?d.gente.slice(0,40):[]};mostra()}
+   if(d.t==='estado'){ligado=true;if(!d.v&&!window.avisou){window.avisou=1;escreve($('msgs'),{aviso:'A cabine está numa versão antiga. Quem transmite precisa atualizar a página.'})}est={nome:String(d.nome||'').slice(0,80),filme:!!d.filme,pausado:!!d.pausado,gente:Array.isArray(d.gente)?d.gente.slice(0,40):[]};mostra()}
    if(d.t==='msg'){const m=d.aviso?{aviso:d.aviso}:{p:d.p,txt:d.txt};escreve($('msgs'),m);if($('papo').hidden){$('novas').textContent=++novas;$('novas').hidden=false;const p=linha(m);$('pop').append(p);while($('pop').children.length>3)$('pop').firstChild.remove();setTimeout(()=>p.remove(),6000)}}
    if(d.t==='fora'){expulso=true;$('tela').hidden=true;$('espera').hidden=$('lobby').hidden=false;$('titulo').textContent='Você saiu da sala';$('texto').textContent='Quem está transmitindo te tirou da sessão.';v.srcObject=null;vdo.disconnect()}});
   try{await vdo.connect();await vdo.joinRoom({room:ROOM,password:sala});await pedir()}catch{$('texto').textContent='Não consegui conectar. Atualiza a página para tentar de novo.';return}
