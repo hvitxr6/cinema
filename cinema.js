@@ -6,8 +6,8 @@ for(const m of ['createOffer','createAnswer']){const o=RTCPeerConnection.prototy
  const sdp=d.sdp.replace(new RegExp(`a=fmtp:${pt} ([^\\r\\n]*)`),(t,p)=>/stereo=1/.test(p)?t:`a=fmtp:${pt} ${p};stereo=1;sprop-stereo=1;maxaveragebitrate=192000`);return {type:d.type,sdp}}}
 
 // Nunca encolher a imagem: se faltar internet ou processador, perde quadros, nao nitidez
-const REDUZ={6000:1,3500:1.2,2500:1.5,1500:1.5};
-async function firme(pc){const reduz=REDUZ[localStorage.q||'3500']||1.2;for(const s of pc.getSenders()){if(s.track?.kind!=='video')continue;const p=s.getParameters();if(!p.encodings?.length)continue;p.degradationPreference='maintain-resolution';p.encodings[0].scaleResolutionDownBy=reduz;p.encodings[0].maxFramerate=30;try{await s.setParameters(p)}catch(e){console.error('params '+e.message)}}}
+const REDUZ={8000:1,5000:1.2,3500:1.5,1500:1.5};
+async function firme(pc){const reduz=REDUZ[localStorage.q||'3500']||1.5;for(const s of pc.getSenders()){if(s.track?.kind!=='video')continue;const p=s.getParameters();if(!p.encodings?.length)continue;p.degradationPreference='maintain-resolution';p.encodings[0].scaleResolutionDownBy=reduz;p.encodings[0].maxFramerate=60;try{await s.setParameters(p)}catch(e){console.error('params '+e.message)}}}
 // Comeca ja com boa taxa, em vez de subir devagar
 const _rem=PC.prototype.setRemoteDescription;PC.prototype.setRemoteDescription=function(d,...a){if(d?.type==='answer'&&d.sdp){const v=(d.sdp.match(/m=video \d+ \S+ (\d+)/)||[])[1];if(v){const x='x-google-start-bitrate=2500',f=new RegExp(`a=fmtp:${v} ([^\\r\\n]*)`);let sdp=d.sdp;sdp=f.test(sdp)?sdp.replace(f,`a=fmtp:${v} $1;${x}`):sdp.replace(new RegExp(`(a=rtpmap:${v} [^\\r\\n]*\\r\\n)`),`$1a=fmtp:${v} ${x}\r\n`);d={type:d.type,sdp}}}return _rem.call(this,d,...a)};
 const _loc=PC.prototype.setLocalDescription;PC.prototype.setLocalDescription=async function(...a){const r=await _loc.apply(this,a);await firme(this);return r};
@@ -16,7 +16,7 @@ const dono=new URLSearchParams(location.search).has('transmitir');
 let sala=location.hash.slice(1).replace(/\W/g,'');
 if(dono&&sala.length<12){sala=localStorage.sala||[...crypto.getRandomValues(new Uint8Array(12))].map(b=>(b%36).toString(36)).join('');localStorage.sala=sala;history.replaceState(null,'','#'+sala)}
 const novo=()=>new VDONinjaSDK({password:sala,salt:'cinema',autoRecover:true,autoRelay:true,maxReconnectAttempts:50});
-const ID='filme_'+sala,ROOM='cinema_'+sala;
+const ID='filme2_'+sala,ROOM='cinema2_'+sala; // o 2 deixa de fora as cabines antigas (ate a versao 8)
 
 const cria=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
 const figura=(p,cls='i')=>{const e=cria('div',cls);e.innerHTML=boneco(p);return e};
@@ -25,7 +25,7 @@ function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=8;
+const VERSAO=9;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -36,6 +36,8 @@ function cabine(){
  for(const [k,t] of Object.entries(TEMAS))$('tema').append(new Option(t.nome,k));$('tema').value=localStorage.tema??TEMA_ATUAL;
  $('espera').hidden=true;$('lobby').remove();$('dono').hidden=false;
  const link=()=>$('link').value=location.href.split(/[?#]/)[0]+'?tema='+($('tema').value||'nenhum')+'#'+sala;link();
+ // So uma cabine por navegador: a que abrir por ultimo assume
+ const canal=new BroadcastChannel('cabine_'+sala),minha=crypto.randomUUID();canal.onmessage=async e=>{if(e.data===minha)return;await parar();await vdo?.disconnect();vdo=null;delete $('dono').dataset.no;$('comecar').disabled=true;aviso('Você abriu a cabine em outra aba, e ela assumiu a sala. Pode fechar esta.')};canal.postMessage(minha);
  const ac=new AudioContext(),pessoas=new Map(),fora=new Set(),ritmo=new Map();let vdo,filme=null,pausado=false,mudoV,mudoA;
  const aviso=t=>{$('aviso').textContent=t||'';$('aviso').hidden=!t};
  const manda=(d,para)=>{try{vdo?.sendData({cinema:1,...d},para)}catch{}};
@@ -80,7 +82,7 @@ function cabine(){
  async function troca(v,a){const s=vdo.localStream;for(const [k,t] of [['video',v],['audio',a]]){const antigo=s.getTracks().find(x=>x.kind===k);if(antigo&&antigo!==t)await vdo.replaceTrack(antigo,t)}}
  $('comecar').onclick=async()=>{aviso();ac.resume();let f;
   try{f=await navigator.mediaDevices.getDisplayMedia({
-   video:{width:{max:1920},height:{max:1080},frameRate:{ideal:30,max:30}},
+   video:{width:{max:1920},height:{max:1080},frameRate:{ideal:60,max:60}},
    audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:2,suppressLocalAudioPlayback:false,restrictOwnAudio:true},
    systemAudio:'exclude',windowAudio:'window',monitorTypeSurfaces:'exclude',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'})}
   catch(e){if(e.name!=='NotAllowedError')aviso('O navegador não deixou capturar: '+e.message);return}
