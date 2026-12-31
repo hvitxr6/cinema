@@ -25,7 +25,7 @@ function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=12;
+const VERSAO=13;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -149,6 +149,8 @@ function plateia(){
  addEventListener('pagehide',()=>manda({t:'tchau'}));
  $('pausa').onclick=()=>{manda({t:'pausa'});$('pausa').disabled=true;$('pausa').textContent='Pedido enviado';setTimeout(()=>{$('pausa').disabled=false;$('pausa').textContent='Pedir pausa'},20000)};
  const papo=x=>{$('papo').hidden=!x;$('tela').classList.toggle('papo',x);$('popL').replaceChildren();novas=0;$('novas').hidden=true;if(x){$('txt').focus();$('msgs').scrollTop=$('msgs').scrollHeight}};$('abre').onclick=()=>papo($('papo').hidden);$('fecha').onclick=()=>papo(false);
+ // Seta: abaixa os controles e eles so voltam por ela
+ const baixa=x=>{$('tela').classList.toggle('baixo',x);const r=x?'Mostrar os controles':'Abaixar os controles';$('seta').title=r;$('seta').setAttribute('aria-label',r);localStorage.baixo=x?1:''};$('seta').onclick=()=>{baixa(!$('tela').classList.contains('baixo'));$('seta').blur()};baixa(!!localStorage.baixo);
  // Canto: Enter abre o campo, Enter de novo manda, Esc desiste
  $('falaR').onsubmit=e=>{e.preventDefault();const t=$('txtR').value.trim();if(t)manda({t:'msg',txt:t});$('txtR').value='';$('txtR').blur()};$('txtR').onfocus=()=>$('tela').classList.add('digita');$('txtR').onblur=()=>$('tela').classList.remove('digita');
  addEventListener('keydown',e=>{if(e.key==='Escape'&&document.activeElement===$('txtR'))$('txtR').blur();if(e.key==='Enter'&&!$('tela').hidden&&$('papo').hidden&&!/INPUT|BUTTON|SELECT/.test(document.activeElement?.tagName||'')){e.preventDefault();$('txtR').focus()}});
