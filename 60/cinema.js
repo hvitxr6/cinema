@@ -1,0 +1,170 @@
+const $=i=>document.getElementById(i);
+const pcs=new Set(),PC=window.RTCPeerConnection;window.RTCPeerConnection=class extends PC{constructor(...a){super(...a);pcs.add(this)}};
+// Som em estéreo e com boa qualidade (o padrão do navegador é voz, em mono)
+for(const m of ['createOffer','createAnswer']){const o=RTCPeerConnection.prototype[m];RTCPeerConnection.prototype[m]=async function(...a){const d=await o.apply(this,a);
+ const pt=(d.sdp.match(/a=rtpmap:(\d+) opus\/48000/i)||[])[1];if(!pt)return d;
+ const sdp=d.sdp.replace(new RegExp(`a=fmtp:${pt} ([^\\r\\n]*)`),(t,p)=>/stereo=1/.test(p)?t:`a=fmtp:${pt} ${p};stereo=1;sprop-stereo=1;maxaveragebitrate=192000`);return {type:d.type,sdp}}}
+
+// Nunca encolher a imagem: se faltar internet ou processador, perde quadros, nao nitidez
+const REDUZ={8000:1,5000:1.2,3500:1.5,1500:1.5};
+async function firme(pc){const reduz=REDUZ[localStorage.q||'3500']||1.5;for(const s of pc.getSenders()){if(s.track?.kind!=='video')continue;const p=s.getParameters();if(!p.encodings?.length)continue;p.degradationPreference='maintain-resolution';p.encodings[0].scaleResolutionDownBy=reduz;p.encodings[0].maxFramerate=60;p.encodings[0].active=!pc.unico;try{await s.setParameters(p)}catch(e){console.error('params '+e.message)}}}
+// Comeca ja com boa taxa, em vez de subir devagar
+const _rem=PC.prototype.setRemoteDescription;PC.prototype.setRemoteDescription=function(d,...a){if(d?.type==='answer'&&d.sdp){const v=(d.sdp.match(/m=video \d+ \S+ (\d+)/)||[])[1];if(v){const x='x-google-start-bitrate=2500',f=new RegExp(`a=fmtp:${v} ([^\\r\\n]*)`);let sdp=d.sdp;sdp=f.test(sdp)?sdp.replace(f,`a=fmtp:${v} $1;${x}`):sdp.replace(new RegExp(`(a=rtpmap:${v} [^\\r\\n]*\\r\\n)`),`$1a=fmtp:${v} ${x}\r\n`);d={type:d.type,sdp}}}return _rem.call(this,d,...a)};
+const _loc=PC.prototype.setLocalDescription;PC.prototype.setLocalDescription=async function(...a){const r=await _loc.apply(this,a);await firme(this);return r};
+
+const dono=new URLSearchParams(location.search).has('transmitir');
+let sala=location.hash.slice(1).replace(/\W/g,'');
+if(dono&&sala.length<12){sala=localStorage.sala||[...crypto.getRandomValues(new Uint8Array(12))].map(b=>(b%36).toString(36)).join('');localStorage.sala=sala;history.replaceState(null,'','#'+sala)}
+const novo=()=>new VDONinjaSDK({password:sala,salt:'cinema',autoRecover:true,autoRelay:true,maxReconnectAttempts:50});
+const ID='filme60_'+sala,ROOM='cinema60_'+sala; // o 2 deixa de fora as cabines antigas (ate a versao 8)
+
+const cria=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
+const figura=(p,cls='i')=>{const e=cria('div',cls);e.innerHTML=boneco(p);return e};
+function linha(m){if(m.aviso)return cria('div','m av',String(m.aviso).slice(0,120));const p=limpaPessoa(m.p),l=cria('div','m');l.append(figura(p));const d=cria('div');d.append(cria('strong','',p.n),document.createTextNode(String(m.txt).slice(0,160)));l.append(d);return l}
+function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60;cx.append(linha(m));while(cx.children.length>150)cx.firstChild.remove();if(fim)cx.scrollTop=cx.scrollHeight}
+function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
+
+// Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
+const VERSAO=9;
+async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
+function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
+versaoNova().then(n=>n&&!window.ocupado&&renova(n));
+
+if(dono)cabine();else if(sala.length<12){$('texto').textContent='Esse link está incompleto. Pede o link da sessão para quem vai transmitir.'}else plateia();
+
+function cabine(){
+ for(const [k,t] of Object.entries(TEMAS))$('tema').append(new Option(t.nome,k));$('tema').value=localStorage.tema??TEMA_ATUAL;
+ $('espera').hidden=true;$('lobby').remove();$('dono').hidden=false;
+ const link=()=>$('link').value=location.href.split(/[?#]/)[0]+'?tema='+($('tema').value||'nenhum')+'#'+sala;link();
+ // So uma cabine por navegador: a que abrir por ultimo assume
+ const canal=new BroadcastChannel('cabine60_'+sala),minha=crypto.randomUUID();canal.onmessage=async e=>{if(e.data===minha)return;await parar();await vdo?.disconnect();vdo=null;delete $('dono').dataset.no;$('comecar').disabled=true;aviso('Você abriu a cabine em outra aba, e ela assumiu a sala. Pode fechar esta.')};canal.postMessage(minha);
+ const ac=new AudioContext(),pessoas=new Map(),fora=new Set(),ritmo=new Map();let vdo,filme=null,pausado=false,mudoV,mudoA;
+ const aviso=t=>{$('aviso').textContent=t||'';$('aviso').hidden=!t};
+ const manda=(d,para)=>{try{vdo?.sendData({cinema:1,...d},para)}catch{}};
+ let eu;try{eu=JSON.parse(localStorage.dono)}catch{}eu=limpaPessoa(eu||{n:'Cabine',b:6,c:0});
+ const lista=()=>[eu,...pessoas.values()].map(p=>({n:p.n,b:p.b,c:p.c}));
+ function meu(){eu.b=daVez(eu.b,$('tema').value);const s=$('meuB');s.replaceChildren();BONECOS.forEach(([n],i)=>{if(daVez(i,$('tema').value)===i)s.append(new Option(n,i))});s.value=eu.b;$('meuN').value=eu.n;$('meu').innerHTML=boneco(eu);localStorage.dono=JSON.stringify(eu)}
+ $('meuB').onchange=()=>{eu.b=+$('meuB').value;meu();estado()};$('meuN').onchange=()=>{eu=limpaPessoa({...eu,n:$('meuN').value||'Cabine'});meu();estado()};
+
+ // Um video so: comprime uma vez e manda a mesma copia para cada um que souber receber
+ const motor=self.MediaStreamTrackProcessor&&self.VideoEncoder?new Worker('motor.js?v='+VERSAO):null,canais=new Map();let modo='',feitos=0,perdidos=0;
+ const TAXA={8000:9e6,5000:7e6,3500:5e6,1500:2e6};const ajuste=()=>({taxa:TAXA[$('q').value],redz:REDUZ[$('q').value]});
+ if(motor)motor.onmessage=e=>{const m=e.data;if(m.pecas){feitos++;for(const [id,c] of canais){if(c.ch.readyState!=='open')continue;if(m.key&&c.ch.bufferedAmount<1.5e6)c.pula=false;if(c.pula)continue;if(c.ch.bufferedAmount>6e6){c.pula=true;perdidos++;continue}try{for(const p of m.pecas)c.ch.send(p)}catch{c.pula=true}}}if(m.modo)modo=m.w+'x'+m.h+(m.modo==='prefer-hardware'?', placa de vídeo':', processador');if(m.erro){console.warn('motor',m.erro);todosNormais()}};
+ async function unico(id){const pc=pcDe(id);if(!motor||!pc||canais.has(id))return;try{const ch=await vdo.openChannel(id,'filme',{ordered:true});ch.binaryType='arraybuffer';canais.set(id,{ch,pula:true});pc.unico=true;await firme(pc);motor.postMessage({key:1})}catch(e){console.warn('canal',e.message)}}
+ async function normal(id){canais.get(id)?.ch.close();canais.delete(id);const pc=pcDe(id);if(pc){pc.unico=false;await firme(pc)}}
+ function todosNormais(){for(const id of [...canais.keys()])normal(id)}
+ self.medeUnico=()=>{const r={modo,feitos,perdidos,canais:canais.size,buf:[...canais.values()].map(c=>c.ch.bufferedAmount)};feitos=0;return r};
+ const estado=para=>manda({t:'estado',v:VERSAO,nome:$('nome').value.trim(),filme:!!filme,pausado,gente:lista()},para);
+ $('copiar').onclick=async()=>{await navigator.clipboard.writeText($('link').value);$('copiar').textContent='Copiado';setTimeout(()=>$('copiar').textContent='Copiar',1500)};
+ $('tema').onchange=()=>{localStorage.tema=$('tema').value;link();meu();for(const p of pessoas.values())p.b=daVez(p.b,$('tema').value);pinta();estado()};
+ $('nome').value=localStorage.nome||'';$('nome').onchange=()=>{localStorage.nome=$('nome').value;estado()};
+ if(!REDUZ[localStorage.q])localStorage.q='3500';$('q').value=localStorage.q;$('q').onchange=async()=>{localStorage.q=$('q').value;await vdo?.updatePublisherMedia({videoBitrate:$('q').value+'kbps'});for(const pc of pcs)if(pc.connectionState!=='closed')await firme(pc);motor?.postMessage({ajusta:1,...ajuste()})};
+ function pinta(){$('qtd').textContent=pessoas.size;const cx=$('gente');cx.replaceChildren();if(!pessoas.size)cx.append(cria('p','','Ninguém ainda. Manda o link para a galera.'));
+  for(const [id,p] of pessoas){const g=cria('div','g'),b=cria('button','s','Tirar');b.setAttribute('aria-label','Tirar '+p.n);b.onclick=()=>tira(id);g.append(figura(p),cria('span','',p.n),b);cx.append(g)}}
+ function fala(m){escreve($('msgsD'),m);manda({t:'msg',...m})}
+ const pcDe=id=>{const c=vdo?.connections?.get(id);return c?.publisher?.pc};
+ function tira(id){const p=pessoas.get(id);if(!p)return;fora.add(p.cid);manda({t:'fora'},id);sai(id,' foi tirado da sala');setTimeout(()=>pcDe(id)?.close(),400)}
+ function sai(id,como=' saiu'){const p=pessoas.get(id);if(!p)return;pessoas.delete(id);ritmo.delete(id);canais.delete(id);pinta();fala({aviso:p.n+como});estado()}
+ function chegou(id,d){const agora=Date.now();
+  if(d.t==='oi'){const cid=String(d.cid||'').slice(0,40);if(fora.has(cid)){manda({t:'fora'},id);setTimeout(()=>pcDe(id)?.close(),400);return}
+   if(pessoas.has(id))return estado(id);const p={...limpaPessoa(d.p),cid};p.b=daVez(p.b,$('tema').value);for(const [i,x] of pessoas)if(x.cid===cid)pessoas.delete(i);
+   const nomes=new Set([eu.n,...[...pessoas.values()].map(x=>x.n)]);if(nomes.has(p.n)){let k=2;while(nomes.has(p.n.slice(0,10)+' '+k))k++;p.n=p.n.slice(0,10)+' '+k}
+   pessoas.set(id,p);pinta();fala({aviso:p.n+' entrou'});return estado()}
+  const p=pessoas.get(id);if(!p)return;const r=ritmo.get(id)||{m:[],p:0};ritmo.set(id,r);
+  if(d.t==='unico')return unico(id);if(d.t==='normal')return normal(id);if(d.t==='key')return motor?.postMessage({key:1});
+  if(d.t==='tchau')return sai(id);
+  if(d.t==='msg'){r.m=r.m.filter(t=>agora-t<10000);const txt=String(d.txt||'').trim().slice(0,160);if(!txt||r.m.length>=6)return;r.m.push(agora);fala({p:{n:p.n,b:p.b,c:p.c},txt})}
+  if(d.t==='pausa'&&filme&&!pausado&&agora-r.p>20000){r.p=agora;$('quem').textContent=p.n+' pediu pausa';$('pedido').hidden=false;plim(ac);document.title='⏸ '+p.n+' pediu pausa';fala({aviso:p.n+' pediu pausa'})}}
+ const some=()=>{$('pedido').hidden=true;document.title='Cabine'};
+ function pausa(x){pausado=x;some();$('alterna').textContent=x?'Avisar que voltou':'Avisar que pausei';fala({aviso:x?'Pausado, já volta':'Voltou!'});estado()}
+ $('pausei').onclick=()=>pausa(true);$('alterna').onclick=()=>pausa(!pausado);$('ignora').onclick=()=>{some();fala({aviso:eu.n+': segura aí, agora não dá'})};
+ $('falaD').onsubmit=e=>{e.preventDefault();const txt=$('txtD').value.trim();if(txt)fala({p:{n:eu.n,b:eu.b,c:eu.c},txt});$('txtD').value=''};
+ async function abre(){
+  const c=document.createElement('canvas');c.width=1280;c.height=720;const x=c.getContext('2d');setInterval(()=>{if(!filme)x.fillRect(0,0,1280,720)},500);
+  mudoV=c.captureStream(5).getVideoTracks()[0];mudoA=ac.createMediaStreamDestination().stream.getAudioTracks()[0];
+  vdo=novo();
+  vdo.addEventListener('dataReceived',e=>{const d=e.detail.data;if(d&&d.cinema===1)chegou(e.detail.uuid,d)});
+  vdo.addEventListener('dataChannelOpen',e=>estado(e.detail.uuid));vdo.addEventListener('peerDisconnected',e=>sai(e.detail.uuid));
+  await vdo.connect();await vdo.joinRoom({room:ROOM,password:sala});
+  await vdo.publish(new MediaStream([mudoV,mudoA]),{streamID:ID,room:ROOM,password:sala,media:{video:{maxBitrate:$('q').value+'kbps'},audio:{maxBitrate:'192kbps'}}});
+  $('dono').dataset.no='ar'}
+ meu();pinta();document.title='Cabine';abre().catch(e=>aviso('Não consegui abrir a sala: '+e.message+'. Atualiza a página.'));
+ async function troca(v,a){const s=vdo.localStream;for(const [k,t] of [['video',v],['audio',a]]){const antigo=s.getTracks().find(x=>x.kind===k);if(antigo&&antigo!==t)await vdo.replaceTrack(antigo,t)}}
+ $('comecar').onclick=async()=>{aviso();ac.resume();let f;
+  try{f=await navigator.mediaDevices.getDisplayMedia({
+   video:{width:{max:1920},height:{max:1080},frameRate:{ideal:60,max:60}},
+   audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:2,suppressLocalAudioPlayback:false,restrictOwnAudio:true},
+   systemAudio:'exclude',windowAudio:'window',monitorTypeSurfaces:'exclude',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'})}
+  catch(e){if(e.name!=='NotAllowedError')aviso('O navegador não deixou capturar: '+e.message);return}
+  const v=f.getVideoTracks()[0],a=f.getAudioTracks()[0],larga=t=>{f.getTracks().forEach(t=>t.stop());aviso(t)};
+  if(v.getSettings().displaySurface==='monitor')return larga('Tela inteira leva junto o som do Discord. Escolhe a aba ou a janela do filme.');
+  if(!a)return larga('Veio sem som. Escolhe de novo e liga a opção de compartilhar o áudio, no rodapé da janelinha.');
+  if(!$('dono').dataset.no)return larga('A sala ainda está abrindo. Espera uns segundos e tenta de novo.');
+  window.ocupado=true;v.contentHint='motion';a.contentHint='music';v.addEventListener('ended',parar);filme=f;pausado=false;await troca(v,a);if(motor){const r=new MediaStreamTrackProcessor({track:v,maxBufferSize:4}).readable;motor.postMessage({comprime:r,...ajuste()},[r])}
+  $('previa').srcObject=f;$('comecar').hidden=true;$('parar').hidden=$('alterna').hidden=false;$('alterna').textContent='Avisar que pausei';medir(f);estado()};
+ function medir(f){$('somcx').hidden=false;const n=ac.createAnalyser();n.fftSize=1024;const src=ac.createMediaStreamSource(new MediaStream(f.getAudioTracks()));src.connect(n);const d=new Float32Array(1024);
+  const passo=()=>{if(filme!==f)return src.disconnect();n.getFloatTimeDomainData(d);const r=Math.sqrt(d.reduce((s,x)=>s+x*x,0)/1024);$('nivel').style.width=Math.min(100,Math.max(0,(20*Math.log10(r+1e-6)+60)*1.9))+'%';setTimeout(passo,60)};passo()}
+ async function parar(){const f=filme;if(!f)return;filme=null;motor?.postMessage({para:1});window.ocupado=false;pausado=false;some();await troca(mudoV,mudoA);f.getTracks().forEach(t=>t.stop());$('previa').srcObject=null;$('comecar').hidden=false;$('parar').hidden=$('alterna').hidden=$('somcx').hidden=true;$('envio').textContent='Nada ainda';estado()}
+ $('parar').onclick=parar;addEventListener('beforeunload',e=>{if(filme)e.preventDefault()});
+ setInterval(async()=>{if(await versaoNova())aviso(filme?'Saiu uma versão nova da página. Atualiza quando encerrar a sessão.':'Saiu uma versão nova da página. Aperta F5 para atualizar.')},180000);
+ let antes=0,t0=performance.now();setInterval(async()=>{let b=0,q='',lim='';const fps=[];for(const pc of pcs){if(['closed','failed'].includes(pc.connectionState)){pcs.delete(pc);continue}(await pc.getStats()).forEach(r=>{if(r.type==='outbound-rtp'){b+=r.bytesSent;if(r.kind==='video'&&r.frameWidth){q=r.frameWidth+'x'+r.frameHeight;fps.push(r.framesPerSecond||0);if(r.qualityLimitationReason==='bandwidth')lim='internet no limite';else if(r.qualityLimitationReason==='cpu'&&!lim)lim='PC no limite'}}})}
+  const t=performance.now();if(filme&&q)$('envio').textContent=q+', '+(Math.max(0,b-antes)*8/(t-t0)/1000).toFixed(1).replace('.',',')+' Mbps no total, '+Math.round(Math.min(...fps))+' quadros/s'+(lim?' ('+lim+')':'');antes=b;t0=t;
+  for(const id of [...pessoas.keys()]){const pc=pcDe(id);if(!pc||['closed','failed'].includes(pc.connectionState))sai(id)}},2000)}
+
+function plateia(){
+ const v=$('filme');let vdo,est={nome:'',filme:false,pausado:false,gente:[]},dentro=false,expulso=false,ligado=false,janela=null,novas=0,ac,ganho,fonte;
+ let eu;try{eu=JSON.parse(localStorage.eu)}catch{}eu=eu?limpaPessoa(eu):{n:'',b:Math.random()*BASE|0,c:Math.random()*CORES.length|0};const tema=new URLSearchParams(location.search).get('tema')??TEMA_ATUAL;eu.b=daVez(eu.b,tema);const cid=sessionStorage.cid||(sessionStorage.cid=crypto.randomUUID());
+ $('texto').textContent='Escolhe seu bonequinho, senta no sofá e deixa a voz rolando na Sala 1.';$('entrada').hidden=false;document.body.classList.add('entrando');$('apelido').value=eu.n==='Sem nome'?'':eu.n;
+ const senta=(l,onde='fila')=>{const f=$(onde);f.replaceChildren();const ps=l.map(limpaPessoa).slice(0,12).map(p=>{const e=cria('div','pes'),g=cria('div','fig');g.innerHTML=boneco(p,false);if(p.b>=BASE){g.firstChild.classList.add('esp');e.classList.add('gr')}const n=cria('span','',p.n);n.style.color=CORES[p.c];e.append(n,g);return e});ps.splice(Math.ceil(ps.length/2),0,$('tpip').content.cloneNode(true));f.append(...ps)};
+ const prova=()=>{[...$('escB').children,...$('escE').children].forEach(b=>{const i=+b.dataset.b;b.classList.toggle('on',i===eu.b);b.innerHTML=boneco({b:i,c:eu.c});b.setAttribute('aria-pressed',i===eu.b)});[...$('escC').children].forEach((b,i)=>{b.classList.toggle('on',i===eu.c);b.setAttribute('aria-pressed',i===eu.c)});senta([{...eu,n:$('apelido').value||'Você'}])};
+ BONECOS.forEach(([n],i)=>{if(daVez(i,tema)!==i)return;const b=cria('button');b.dataset.b=i;b.setAttribute('aria-label',n);b.title=n;b.onclick=()=>{eu.b=i;prova()};$(i<BASE?'escB':'escE').append(b)});if(TEMAS[tema]){$('espN').textContent='Especial da sessão: '+TEMAS[tema].nome;$('esp').hidden=false}CORES.forEach((c,i)=>{const b=cria('button');b.style.background=c;b.setAttribute('aria-label','Cor '+(i+1));b.onclick=()=>{eu.c=i;prova()};$('escC').append(b)});
+ $('apelido').oninput=prova;$('apelido').onkeydown=e=>{if(e.key==='Enter')$('entrar').click()};prova();
+ const manda=d=>{try{vdo?.sendData({cinema:1,...d})}catch{}};
+ function volume(){const x=+$('vol').value;$('volt').textContent=x+'%';localStorage.vol=x;const s=v.srcObject;if(x>100&&s?.getAudioTracks().length){if(!fonte){ac=ac||new AudioContext();ac.resume();fonte=ac.createMediaStreamSource(new MediaStream(s.getAudioTracks()));ganho=ac.createGain();const c=ac.createDynamicsCompressor();c.threshold.value=-6;c.ratio.value=12;fonte.connect(ganho).connect(c).connect(ac.destination)}ganho.gain.value=x/100;v.muted=true}
+  else{if(fonte){fonte.disconnect();fonte=null}v.muted=false;v.volume=Math.min(1,x/100)}}
+ $('vol').value=localStorage.vol||100;$('vol').oninput=volume;$('volt').textContent=$('vol').value+'%';
+ function mostra(){if(!dentro||expulso)return;const passa=est.filme&&ligado&&!!v.srcObject;$('tela').hidden=!passa;$('espera').hidden=$('lobby').hidden=passa;$('pausado').hidden=!est.pausado;if(!passa&&janela)janela.close();if(!passa&&document.pictureInPictureElement===v)document.exitPictureInPicture().catch(()=>{});
+  $('titulo').textContent=est.nome||'Cinema';$('agora').textContent=est.nome;document.title=est.nome||'Cinema';$('quantos').textContent=est.gente.length===1?'1 pessoa na sala':est.gente.length+' pessoas na sala';
+  $('texto').textContent=!ligado?'Procurando a sessão. Ela abre aqui sozinha.':est.filme?'Já vai aparecer...':'Você entrou. O filme aparece aqui assim que começar.';senta(est.gente.length?est.gente:[eu]);senta(est.gente,'filaF');if(passa&&v.paused)v.play().catch(()=>{v.muted=true;v.play()})}
+ // Recebe o video unico (Chrome e Edge); se nao der, fica no jeito normal
+ let motor,trilha,quadros=0;const sabe=self.MediaStreamTrackGenerator&&self.VideoDecoder;
+ function novoVideo(ch){motor?.terminate();motor=new Worker('motor.js?v='+VERSAO);trilha=new MediaStreamTrackGenerator({kind:'video'});const w=trilha.writable;motor.postMessage({tela:w},[w]);let pronto=false;ch.binaryType='arraybuffer';
+  motor.onmessage=e=>{const m=e.data;if(m.conta)self.contaMotor=m.conta;if(m.erro){console.warn('motor',m.erro);if(++quadros>4)manda({t:'normal'});else manda({t:'key'})}};
+  ch.onmessage=e=>{motor.postMessage(e.data,[e.data]);if(!pronto){pronto=true;const som=v.srcObject?v.srcObject.getAudioTracks():[];v.srcObject=new MediaStream([...som,trilha]);if(fonte){fonte.disconnect();fonte=null}volume();mostra();v.play().catch(()=>{})}};
+  for(const pc of pcs)for(const r of pc.getReceivers())if(r.track.kind==='audio')try{r.jitterBufferTarget=350}catch{}}
+ // Casa a imagem com o som: mede quanto o som espera na fila e segura a imagem o mesmo tanto
+ let fj=0,fc=0;setInterval(async()=>{if(!motor)return;for(const pc of pcs){if(pc.connectionState!=='connected')continue;(await pc.getStats()).forEach(r=>{if(r.type==='inbound-rtp'&&r.kind==='audio'){const j=r.jitterBufferDelay||0,c=r.jitterBufferEmittedCount||0;if(c>fc&&fc)motor.postMessage({som:self.somFila=(j-fj)/(c-fc)*1000});fj=j;fc=c}})}},1000);
+ const pedir=async()=>{if(!vdo||expulso)return;try{vdo.stopViewing(ID)}catch{}try{await vdo.view(ID,{audio:true,video:true})}catch{}};
+ const vivo=()=>[...pcs].some(p=>['new','connected','connecting','disconnected'].includes(p.connectionState));
+ $('entrar').onclick=async()=>{const n=$('apelido').value.trim();if(!n){$('apelido').focus();$('texto').textContent='Coloca um nome para entrar.';return}
+  eu=limpaPessoa({...eu,n});localStorage.eu=JSON.stringify(eu);window.ocupado=true;$('entrada').hidden=true;document.body.classList.remove('entrando');dentro=true;mostra();
+  vdo=novo();
+  vdo.addEventListener('track',e=>{const t=e.detail.track;if(t.kind==='video'&&motor)return mostra();if(!v.srcObject)v.srcObject=new MediaStream();const s=v.srcObject;s.getTracks().filter(x=>x.kind===t.kind&&x!==t).forEach(x=>s.removeTrack(x));s.addTrack(t);if(t.kind==='audio'){if(fonte){fonte.disconnect();fonte=null}volume()}mostra()});
+  vdo.addEventListener('channelOpen',e=>{if(/filme/.test(e.detail.label)&&sabe)novoVideo(e.detail.channel)});
+  vdo.addEventListener('dataChannelOpen',()=>{manda({t:'oi',p:eu,cid});if(sabe&&!self.semUnico)setTimeout(()=>manda({t:'unico'}),600)});
+  vdo.addEventListener('peerDisconnected',()=>{ligado=false;mostra()});
+  vdo.addEventListener('dataReceived',e=>{const d=e.detail.data;if(!d||d.cinema!==1)return;
+   if(d.t==='estado'){ligado=true;if(!d.v&&!window.avisou){window.avisou=1;escreve($('msgs'),{aviso:'A cabine está numa versão antiga. Quem transmite precisa atualizar a página.'})}est={nome:String(d.nome||'').slice(0,80),filme:!!d.filme,pausado:!!d.pausado,gente:Array.isArray(d.gente)?d.gente.slice(0,40):[]};mostra()}
+   if(d.t==='msg'){const m=d.aviso?{aviso:d.aviso}:{p:d.p,txt:d.txt};escreve($('msgs'),m);if($('papo').hidden){$('novas').textContent=++novas;$('novas').hidden=false;const p=linha(m);$('pop').append(p);while($('pop').children.length>3)$('pop').firstChild.remove();setTimeout(()=>p.remove(),6000)}}
+   if(d.t==='fora'){expulso=true;$('tela').hidden=true;$('espera').hidden=$('lobby').hidden=false;$('titulo').textContent='Você saiu da sala';$('texto').textContent='Quem está transmitindo te tirou da sessão.';v.srcObject=null;vdo.disconnect()}});
+  try{await vdo.connect();await vdo.joinRoom({room:ROOM,password:sala});await pedir()}catch{$('texto').textContent='Não consegui conectar. Atualiza a página para tentar de novo.';return}
+  let k=0;setInterval(()=>{if(vivo()){k=0;if(!ligado)manda({t:'oi',p:eu,cid});return}if(ligado){ligado=false;mostra()}if(++k>=1)pedir()},2000)};
+ addEventListener('pagehide',()=>manda({t:'tchau'}));
+ $('pausa').onclick=()=>{manda({t:'pausa'});$('pausa').disabled=true;$('pausa').textContent='Pedido enviado';setTimeout(()=>{$('pausa').disabled=false;$('pausa').textContent='Pedir pausa'},20000)};
+ const papo=x=>{$('papo').hidden=!x;$('tela').classList.toggle('papo',x);$('pop').replaceChildren();novas=0;$('novas').hidden=true;if(x){$('txt').focus();$('msgs').scrollTop=$('msgs').scrollHeight}};$('abre').onclick=()=>papo($('papo').hidden);$('fecha').onclick=()=>papo(false);
+ $('fala').onsubmit=e=>{e.preventDefault();const t=$('txt').value.trim();if(t)manda({t:'msg',txt:t});$('txt').value=''};
+ const cheia=()=>document.fullscreenElement?document.exitFullscreen():$('tela').requestFullscreen();$('cheia').onclick=cheia;v.ondblclick=cheia;
+ document.addEventListener('fullscreenchange',()=>$('cheia').textContent=document.fullscreenElement?'Sair da tela cheia':'Tela cheia');
+ // Janelinha: com volume e pausa dentro no Chrome e no Edge; a comum nos outros
+ const DP=window.documentPictureInPicture;$('pip').hidden=!DP&&!document.pictureInPictureEnabled;
+ const rotulo=x=>$('pip').textContent=x?'Voltar para a página':'Janelinha';
+ async function propria(){const w=await DP.requestWindow({width:560,height:372}),d=w.document;janela=w;d.title=est.nome||'Cinema';d.documentElement.lang='pt-BR';
+  const st=d.createElement('style');st.textContent='*{box-sizing:border-box;margin:0}html{color-scheme:dark}body{height:100vh;background:#000;display:flex;flex-direction:column;font:700 14px Figtree,system-ui,sans-serif;color:#FFF0DA}video{flex:1;min-height:0;width:100%;object-fit:contain;background:#000}div{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#1B0B0F}label{display:flex;align-items:center;gap:8px;flex:1;min-width:0}input{flex:1;min-width:50px;accent-color:#F0C56E}output{width:3.2em;text-align:right}button{font:inherit;color:#FFF0DA;background:#3A151B;border:0;border-radius:8px;padding:8px 11px;cursor:pointer;white-space:nowrap}button:disabled{opacity:.6}:focus-visible{outline:2px solid #FFF0DA}';
+  d.head.append(st);const b=d.createElement('div'),l=d.createElement('label'),r=d.createElement('input'),o=d.createElement('output'),p=d.createElement('button');
+  r.type='range';r.id='vol';r.min=0;r.max=200;r.step=5;r.value=$('vol').value;o.textContent=r.value+'%';r.oninput=()=>{$('vol').value=r.value;volume();o.textContent=r.value+'%'};
+  p.id='pausa';p.textContent='Pedir pausa';p.onclick=()=>{$('pausa').click();p.disabled=true;p.textContent='Pedido enviado';setTimeout(()=>{p.disabled=false;p.textContent='Pedir pausa'},20000)};
+  l.append('Volume',r,o);b.append(l,p);d.body.append(v,b);$('fora').hidden=false;rotulo(1);v.play().catch(()=>{});
+  w.addEventListener('pagehide',()=>{janela=null;$('tela').prepend(v);$('fora').hidden=true;rotulo(0);if(!$('tela').hidden)v.play().catch(()=>{})})}
+ $('pip').onclick=async()=>{try{if(janela)return janela.close();if(document.pictureInPictureElement)return await document.exitPictureInPicture();if(DP)await propria();else{if(document.fullscreenElement)await document.exitFullscreen();await v.requestPictureInPicture()}if(document.fullscreenElement)document.exitFullscreen()}catch{$('pip').textContent='Não deu';setTimeout(()=>rotulo(0),2000)}};
+ v.addEventListener('enterpictureinpicture',()=>rotulo(1));v.addEventListener('leavepictureinpicture',()=>{rotulo(0);if(!$('tela').hidden)v.play().catch(()=>{})});
+ let h;const mexeu=()=>{$('tela').classList.remove('quieto');clearTimeout(h);h=setTimeout(()=>$('tela').classList.add('quieto'),2500)};addEventListener('pointermove',mexeu);addEventListener('keydown',mexeu);mexeu()}
