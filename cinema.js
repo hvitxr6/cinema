@@ -5,6 +5,12 @@ for(const m of ['createOffer','createAnswer']){const o=RTCPeerConnection.prototy
  const pt=(d.sdp.match(/a=rtpmap:(\d+) opus\/48000/i)||[])[1];if(!pt)return d;
  const sdp=d.sdp.replace(new RegExp(`a=fmtp:${pt} ([^\\r\\n]*)`),(t,p)=>/stereo=1/.test(p)?t:`a=fmtp:${pt} ${p};stereo=1;sprop-stereo=1;maxaveragebitrate=192000`);return {type:d.type,sdp}}}
 
+// Nunca encolher a imagem: se faltar internet ou processador, perde quadros, nao nitidez
+async function firme(pc){for(const s of pc.getSenders()){if(s.track?.kind!=='video')continue;const p=s.getParameters();if(!p.encodings?.length)continue;p.degradationPreference='maintain-resolution';p.encodings[0].scaleResolutionDownBy=1;p.encodings[0].maxFramerate=30;try{await s.setParameters(p)}catch(e){console.error('params '+e.message)}}}
+// Comeca ja com boa taxa, em vez de subir devagar
+const _rem=PC.prototype.setRemoteDescription;PC.prototype.setRemoteDescription=function(d,...a){if(d?.type==='answer'&&d.sdp){const v=(d.sdp.match(/m=video \d+ \S+ (\d+)/)||[])[1];if(v){const x='x-google-start-bitrate=2500',f=new RegExp(`a=fmtp:${v} ([^\\r\\n]*)`);let sdp=d.sdp;sdp=f.test(sdp)?sdp.replace(f,`a=fmtp:${v} $1;${x}`):sdp.replace(new RegExp(`(a=rtpmap:${v} [^\\r\\n]*\\r\\n)`),`$1a=fmtp:${v} ${x}\r\n`);d={type:d.type,sdp}}}return _rem.call(this,d,...a)};
+const _loc=PC.prototype.setLocalDescription;PC.prototype.setLocalDescription=async function(...a){const r=await _loc.apply(this,a);await firme(this);return r};
+
 const dono=new URLSearchParams(location.search).has('transmitir');
 let sala=location.hash.slice(1).replace(/\W/g,'');
 if(dono&&sala.length<12){sala=localStorage.sala||[...crypto.getRandomValues(new Uint8Array(12))].map(b=>(b%36).toString(36)).join('');localStorage.sala=sala;history.replaceState(null,'','#'+sala)}
