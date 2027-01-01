@@ -25,7 +25,7 @@ function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=38;
+const VERSAO=39;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -242,5 +242,5 @@ function plateia(){
  // dedo: o primeiro toque so mostra os controles; tocar no filme com eles a mostra esconde
  let acordou=false;$('tela').addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')return;const t=$('tela').classList;acordou=t.contains('quieto');if(!acordou&&e.target===v){clearTimeout(h);t.add('quieto')}else mexeu()},true);$('tela').addEventListener('click',e=>{if(acordou){acordou=false;e.stopPropagation();e.preventDefault()}},true);
  addEventListener('keydown',mexeu);mexeu();vai(true);conecta()}
-if($('pertoF')){$('pertoF').onclick=largar;$('perto').addEventListener('close',()=>{mao?.solta();mao=null});$('perto').addEventListener('click',e=>{if(e.target===$('perto'))largar()});document.documentElement.style.setProperty('--furos',`url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 360" preserveAspectRatio="none"><path d="'+FORMA+'"/></svg>')}")`)}
+if($('pertoF')){$('pertoF').onclick=largar;$('perto').addEventListener('close',()=>{mao?.solta();mao=null});$('perto').addEventListener('click',e=>{if(e.target===$('perto'))largar()});document.documentElement.style.setProperty('--furos',`url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 360" preserveAspectRatio="none"><path fill-rule="evenodd" d="'+FORMA+FUROS+'"/></svg>')}")`)}
 iniciaRoleta();abreConta();
