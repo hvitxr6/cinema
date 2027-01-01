@@ -29,7 +29,7 @@ const relo=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.flo
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=45;
+const VERSAO=46;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -147,15 +147,17 @@ function cabine(){
  async function saude(p,d,id){if(pcDe(id)?.naNuvem&&filme){p.visto=Date.now();p.ult=null;const n=d.nv||{},h=n.h|0;return n.gelo>0?sinal(p,'travando um pouco','ruim'):h&&h<=540&&(p.teto||'a')!=='c'&&nv?.alto>560?sinal(p,'imagem leve, a internet está fraca','nada'):sinal(p,h?'imagem boa, '+h+'p':'imagem boa','')}const saiu=await fonte(id),ch=+d.rx||0,a=p.ult;p.ult={saiu,ch};p.visto=Date.now();if(!filme)return sinal(p,'esperando o filme','nada');if(!a)return sinal(p,'medindo','nada');const s=saiu-a.saiu,c=ch-a.ch;if(s<20)return sinal(p,'filme parado','nada');if(c<0)return;const k=canais.get(id);if(k&&c<s*.4){if((p.mal=(p.mal||0)+1)>=4){p.mal=0;normal(id)}}else p.mal=0;c<s*.7?sinal(p,'travando ('+Math.round(100*c/s)+'% dos quadros)','ruim'):k?.cam===1?sinal(p,/pc lento/.test(k.porque||'')?'imagem leve, o PC está no limite':'imagem leve, a internet está fraca','nada'):sinal(p,'imagem boa','')}
  const some=()=>{$('pedido').hidden=true;document.title='Cabine'};
  // Tocador: um programinha no PC do dono le o Stremio pelo Windows (minuto, duracao, pausa) e tambem pausa de verdade
- const TOC='http://127.0.0.1:47811';let toc=null,wc=null,tocT=0,tocE=0;const wcUsou=new Set(),passou=new Map();let passouT=0;
+ const TOC='http://127.0.0.1:47811';let toc=null,wc=null,tocT=0,tocE=0,tocCmd=null;const wcUsou=new Set(),passou=new Map();let passouT=0;
  const temToc=()=>!!toc&&Date.now()-toc.q<7000,posT=()=>temToc()&&toc.d>60?{p:Math.round(Math.min(toc.d,toc.p+(toc.a?(Date.now()-toc.q)/1000:0))),d:Math.round(toc.d),a:toc.a}:null,wcOn=()=>!!filme&&temToc()&&$('wcL').checked;
- const mandaToc=a=>fetch(TOC+'/'+a,{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).catch(()=>{}),chaveWc=p=>(p.ac||p.cid)+'|'+$('nome').value.trim().toLowerCase();
+ // o Stremio demora um instante para obedecer: ate la vale o que foi pedido, e nao o que ele ainda mostra
+ const mandaToc=a=>{const quer=a==='toca';clearTimeout(tocT);tocT=0;tocCmd={a:quer,ate:Date.now()+6000};if(toc)toc={...toc,p:posDe(toc),a:quer,q:Date.now()};return fetch(TOC+'/'+a,{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).catch(()=>{})},chaveWc=p=>(p.ac||p.cid)+'|'+$('nome').value.trim().toLowerCase();
  const pintaToc=()=>{const o=posT(),l=localStorage.toc==='1';$('tocB').textContent=l?'Desligar':'Ligar no Stremio';$('tocS').textContent=!l?'Mostra para todo mundo em que minuto o filme está.':o?'Stremio: '+(tocN?tocN+', ':'')+relo(o.p)+' de '+relo(o.d)+(o.a?'':', pausado'):temToc()||tocE<3?'Ligado. Abre o filme no Stremio.':'Não achei o programinha no seu PC. Liga ele e, se o Chrome perguntar sobre acessar este aparelho, permite.';$('wcX').hidden=!l;$('alterna').textContent=rotA()};
  const rotA=()=>!pausado?temToc()?'Pausar o filme':'Avisar que pausei':(temToc()?'Continuar o filme':'Avisar que voltou')+(volta?' ('+minSeg(volta-Date.now())+')':'');
  let tocV=false,tocOk=false,tocN='';async function leToc(){if(localStorage.toc!=='1'||tocV)return;tocV=true;try{const r=await fetch(TOC+'/agora',{signal:AbortSignal.timeout(tocOk?2500:60000),cache:'no-store'}),d=await r.json();tocE=0;tocOk=true;if(!Number.isFinite(d.p)||!Number.isFinite(d.d)||d.d<=0){if(toc){toc=null;estado()}tocV=false;return pintaToc()}
+   if(tocCmd){if(!!d.a===tocCmd.a||Date.now()>tocCmd.ate)tocCmd=null;else{toc.q=Date.now();if(tocCmd.a)toc.p=d.p;tocV=false;return pintaToc()}}
    const o=posT(),novo={p:d.p,d:d.d,a:!!d.a,q:Date.now()-Math.min(3000,Math.max(0,d.ha|0))},muda=!o||o.a!==novo.a||Math.abs(o.d-d.d)>2||Math.abs(o.p-posDe(novo))>3;toc=novo;
    // pausou ou soltou no Stremio: avisa a galera sozinho. Espera um tico, porque pular de cena tambem pausa por um instante
-   if(filme&&!contando()&&novo.a===pausado&&novo.p<novo.d-5){if(!tocT)tocT=setTimeout(()=>{tocT=0;if(filme&&temToc()&&toc.a===pausado){if(toc.a){wc=null;pausa(false)}else pausa(true,0)}},900)}
+   if(filme&&!contando()&&novo.a===pausado&&novo.p<novo.d-5){if(!tocT)tocT=setTimeout(()=>{tocT=0;if(filme&&!tocCmd&&temToc()&&toc.a===pausado){if(toc.a){wc=null;pausa(false)}else pausa(true,0)}},900)}
    const nt=String(d.t||'').slice(0,80);if(nt&&!$('nome').value.trim()){$('nome').value=nt;$('nome').onchange()}tocN=nt;if(filme&&muda)estado()}catch{tocE++;if(toc&&!temToc()){toc=null;estado()}}tocV=false;pintaToc()}
  const posDe=x=>x.p+(x.a?(Date.now()-x.q)/1000:0);setInterval(leToc,1000);$('tocB').onclick=()=>{localStorage.toc=localStorage.toc==='1'?'0':'1';toc=null;tocE=0;leToc();pintaToc();if(filme)estado()};$('wcL').checked=localStorage.wc!=='0';$('wcL').onchange=()=>{localStorage.wc=$('wcL').checked?'1':'0';if(filme)estado()};
  // tempo assistido de verdade: so conta com o filme andando e a pessoa na sala

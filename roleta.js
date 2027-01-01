@@ -91,6 +91,6 @@ function iniciaRoleta(){const q=i=>document.getElementById(i),E=(t,c,x)=>{const 
   if(!ed.id){const antes=new Set(est.rol.map(r=>r.id)),er=await faz({op:'nova',nome,temp:q('eTemp').checked,poe:l}),n=est.rol.find(r=>!antes.has(r.id));if(!er&&n){sel=sessionStorage.roletaSel=n.id;mostra();if(n.temp&&n.itens.length>1)q('rEd').close();else{edita(n.id);q('eOk').textContent='Roleta criada.'}}}
   else{const k=x=>x.toLowerCase(),fica=new Set(l.map(k)),era=new Set(ed.base.map(k)),id=ed.id;if(!await faz({op:'lista',id,nome,poe:l.filter(x=>!era.has(k(x))),tira:ed.base.filter(x=>!fica.has(k(x)))})){edita(id);q('eOk').textContent='Salvo.'}}contaEd()};
  q('eApaga').onclick=async()=>{const b=q('eApaga');if(!b.dataset.c){b.dataset.c=1;b.textContent='Apagar mesmo?';setTimeout(solta,4000);return}solta();if(!await faz({op:'apaga',id:ed.id}))edita(atual().id)};
- const olha=async()=>{if(!junto||rodando||document.hidden)return;try{chegou(await api('roletas?v='+ver))}catch{}};
+ const olha=async()=>{if(!junto||rodando||document.hidden)return;try{chegou(await api('roletas?v='+ver))}catch{}q('roleta').dataset.pronta='1'};
  document.addEventListener('conta',async()=>{junto=true;primeira=true;vistos.clear();await olha();setInterval(olha,3500)});document.addEventListener('visibilitychange',olha);
  est.rol=pega();est.rol.forEach(r=>{if(r.giro)vistos.set(r.id,r.giro.id)});mostra();const r0=atual();ult=JSON.stringify([r0.id,r0.itens,r0.giro&&r0.giro.id]);primeira=false;cx.hidden=NA_CABINE}
