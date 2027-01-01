@@ -105,7 +105,7 @@ function extrasGaleria({manda,eu,lugar,mostraDepois,aberta}){
  const grava=(id,o)=>{const l=guarda(),t=l.find(x=>x.id===id);if(t){Object.assign(t,o);localStorage.ingressos=JSON.stringify(l)}return t};
  usaOuro=(t,x)=>{if(x.querySelector('form'))return;const f=cria('form','l usa'),i=cria('input'),b=cria('button','','Escolher este');i.maxLength=40;i.placeholder='Qual filme a gente vê?';i.setAttribute('aria-label','Filme que você escolhe');const e=cria('small');f.append(i,b,e);f.onsubmit=v=>{v.preventDefault();const txt=i.value.trim();if(!txt)return;if(!aberta()){e.textContent='Só dá para usar com a sala aberta. Entra numa sessão e tenta de novo.';return}b.disabled=true;e.textContent='Avisando a cabine...';manda({t:'usaouro',id:t.id,tok:t.ouro,txt});setTimeout(()=>{if(b.isConnected&&b.disabled){b.disabled=false;e.textContent='A cabine não respondeu. Tenta de novo.'}},5000)};x.append(f);i.focus()};
  const festa=()=>{if(!calmo)for(let k=0;k<22;k++)setTimeout(()=>{const s=cria('span','conf');s.style.left=Math.random()*100+'vw';s.style.setProperty('--r',Math.random()*720-360+'deg');s.style.background=['#F0C56E','#FFF0DA','#E8404A'][k%3];document.body.append(s);setTimeout(()=>s.remove(),3200)},k*55)};
- const contaIng=()=>{const n=guarda().length;$('abreIng').hidden=!n;$('abreIng').textContent=n===1?'Meu ingresso':'Meus '+n+' ingressos'};contaIng();
+ const contaIng=self.contaIngressos=()=>{const n=guarda().length;$('abreIng').hidden=!n;$('abreIng').textContent=n===1?'Meu ingresso':'Meus '+n+' ingressos'};contaIng();
  $('abreIng').onclick=abreCol;$('fechaIng').onclick=()=>$('colecao').close();
  return {
   saiFilme(){$('reaCx').hidden=true},
