@@ -29,7 +29,7 @@ const relo=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.flo
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=46;
+const VERSAO=47;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -158,7 +158,7 @@ function cabine(){
    const o=posT(),novo={p:d.p,d:d.d,a:!!d.a,q:Date.now()-Math.min(3000,Math.max(0,d.ha|0))},muda=!o||o.a!==novo.a||Math.abs(o.d-d.d)>2||Math.abs(o.p-posDe(novo))>3;toc=novo;
    // pausou ou soltou no Stremio: avisa a galera sozinho. Espera um tico, porque pular de cena tambem pausa por um instante
    if(filme&&!contando()&&novo.a===pausado&&novo.p<novo.d-5){if(!tocT)tocT=setTimeout(()=>{tocT=0;if(filme&&!tocCmd&&temToc()&&toc.a===pausado){if(toc.a){wc=null;pausa(false)}else pausa(true,0)}},900)}
-   const nt=String(d.t||'').slice(0,80);if(nt&&!$('nome').value.trim()){$('nome').value=nt;$('nome').onchange()}tocN=nt;if(filme&&muda)estado()}catch{tocE++;if(toc&&!temToc()){toc=null;estado()}}tocV=false;pintaToc()}
+   const nt=String(d.t||'').slice(0,80);self.nomeAuto?.(nt,d.d,!!d.a,!!filme);tocN=nt;if(filme&&muda)estado()}catch{tocE++;if(toc&&!temToc()){toc=null;estado()}}tocV=false;pintaToc()}
  const posDe=x=>x.p+(x.a?(Date.now()-x.q)/1000:0);setInterval(leToc,1000);$('tocB').onclick=()=>{localStorage.toc=localStorage.toc==='1'?'0':'1';toc=null;tocE=0;leToc();pintaToc();if(filme)estado()};$('wcL').checked=localStorage.wc!=='0';$('wcL').onchange=()=>{localStorage.wc=$('wcL').checked?'1':'0';if(filme)estado()};
  // tempo assistido de verdade: so conta com o filme andando e a pessoa na sala
  setInterval(()=>{const a=Date.now(),dt=Math.min(5000,a-passouT);passouT=a;if(!filme||pausado||contando()||temToc()&&!toc.a)return;passou.set('',(passou.get('')||0)+dt);for(const p of pessoas.values())passou.set(p.cid,(passou.get(p.cid)||0)+dt)},2000);
