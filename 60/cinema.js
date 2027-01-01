@@ -25,7 +25,7 @@ function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=18;
+const VERSAO=19;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -233,4 +233,4 @@ function plateia(){
  $('pip').onclick=async()=>{try{if(janela)return janela.close();if(document.pictureInPictureElement)return await document.exitPictureInPicture();if(DP)await propria();else{if(document.fullscreenElement)await document.exitFullscreen();await v.requestPictureInPicture()}if(document.fullscreenElement)document.exitFullscreen()}catch{$('pip').textContent='Não deu';setTimeout(()=>rotulo(0),2000)}};
  v.addEventListener('enterpictureinpicture',()=>rotulo(1));v.addEventListener('leavepictureinpicture',()=>{rotulo(0);if(!$('tela').hidden)v.play().catch(()=>{})});
  let h;const mexeu=()=>{$('tela').classList.remove('quieto');clearTimeout(h);h=setTimeout(()=>$('tela').classList.add('quieto'),2500)};addEventListener('pointermove',mexeu);addEventListener('keydown',mexeu);mexeu();vai(true);conecta()}
-abreConta();
+iniciaRoleta();abreConta();

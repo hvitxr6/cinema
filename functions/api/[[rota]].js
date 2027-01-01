@@ -46,6 +46,14 @@ async function ingressos(req,db,eu){
  for(const t of l)q.push(db.prepare('INSERT INTO ingressos VALUES (?,?,?,?,?) ON CONFLICT(pessoa,sessao) DO UPDATE SET dados=excluded.dados,mudou=excluded.mudou').bind([...crypto.getRandomValues(new Uint8Array(8))].map(x=>'abcdefghjkmnpqrstuvwxyz23456789'[x%31]).join(''),eu.id,t.id,JSON.stringify(t),a));
  for(let i=0;i<q.length;i+=50)await db.batch(q.slice(i,i+50));return ingressos(new Request(req.url),db,eu)}
 
+// Roleta: a lista e o sorteio sao um so para o servidor inteiro
+async function roleta(req,db,eu){const le=async()=>{try{const d=JSON.parse(await conf(db,'roleta'));return {itens:d.itens||[],giro:d.giro||null}}catch{return {itens:[],giro:null}}},manda=d=>json({...d,giro:d.giro&&{...d.giro,ha:Date.now()-d.giro.quando}});
+ const d=await le();if(req.method==='GET')return manda(d);const o=JSON.parse((await req.text()).slice(0,2000)),nome=texto(o.nome,40).replace(/\s+/g,' ');
+ if(d.giro&&Date.now()-d.giro.quando<6000)return manda(d); // enquanto gira, ninguem mexe
+ if(o.op==='poe'&&nome&&d.itens.length<24&&!d.itens.some(x=>x.toLowerCase()===nome.toLowerCase()))d.itens.push(nome);else if(o.op==='tira')d.itens=d.itens.filter(x=>x!==nome);
+ else if(o.op==='gira'&&d.itens.length>1){const lim=Math.floor(2**32/d.itens.length)*d.itens.length;let r;do r=crypto.getRandomValues(new Uint32Array(1))[0];while(r>=lim);d.giro={id:Date.now().toString(36)+sorte(2),ganhou:d.itens[r%d.itens.length],itens:[...d.itens],por:eu.nome.slice(0,20),quando:Date.now()}}else return manda(d);
+ await db.prepare('INSERT OR REPLACE INTO config VALUES (?,?)').bind('roleta',JSON.stringify(d)).run();return manda(d)}
+
 export async function onRequest(ctx){const {request:req,env,params}=ctx,rota=(params.rota||[]).join('/'),m=req.method,db=env.DB;
  try{
   if(rota==='entrar'&&m==='GET')return await entrar(ctx);if(rota==='volta'&&m==='GET')return await volta(ctx);
@@ -57,6 +65,7 @@ export async function onRequest(ctx){const {request:req,env,params}=ctx,rota=(pa
   if(!eu)return json({erro:'entre primeiro'},401);
   if(rota==='foto'&&m==='GET'){if(!eu.foto||!eu.foto.startsWith('https://cdn.discordapp.com/'))return json({erro:'sem foto'},404);const r=await fetch(eu.foto);if(!r.ok||!/^image\//.test(r.headers.get('content-type')||''))return json({erro:'sem foto'},404);return new Response(r.body,{headers:{'content-type':r.headers.get('content-type'),'cache-control':'private, max-age=3600','x-content-type-options':'nosniff'}})}
   if(rota==='ingressos'&&(m==='GET'||m==='PUT'))return await ingressos(req,db,eu);
+  if(rota==='roleta'&&(m==='GET'||m==='POST'))return await roleta(req,db,eu);
   if(rota==='sair'&&m==='POST'){await db.prepare('DELETE FROM sessoes WHERE hash=?').bind(await resumo(cookie(req,'__Host-gato'))).run();return json({ok:true},200,{'set-cookie':poe('__Host-gato','',0)})}
   if(rota==='conta'&&m==='DELETE'){await db.batch(['ingressos','sessoes'].map(t=>db.prepare(`DELETE FROM ${t} WHERE pessoa=?`).bind(eu.id)).concat(db.prepare('DELETE FROM pessoas WHERE id=?').bind(eu.id)));return json({ok:true},200,{'set-cookie':poe('__Host-gato','',0)})}
   return json({erro:'nao existe'},404)
