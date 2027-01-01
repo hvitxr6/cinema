@@ -25,7 +25,7 @@ function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=14;
+const VERSAO=15;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -87,7 +87,7 @@ function cabine(){
    pessoas.set(id,p);const pc=pcDe(id);if(pc){pc.entrou=true;firme(pc)}for(const x of pessoas.values())if(x!==p)foto(x,id);foto(p);pinta();fala({aviso:p.n+' entrou'});manda({t:'dentro',k:p.k},id);X.entrou(id);return estado()}
   const p=pessoas.get(id);if(!p)return;const r=ritmo.get(id)||{m:[],p:0};ritmo.set(id,r);
   if(d.t==='unico')return unico(id);if(d.t==='normal')return normal(id);if(d.t==='key')return motor?.postMessage({key:1});
-  if(X.chegou(p,d))return;
+  if(X.chegou(p,d,id))return;
   if(d.t==='tchau')return sai(id);
   if(d.t==='saude')return saude(p,d,id);
   if(d.t==='msg'){r.m=r.m.filter(t=>agora-t<10000);const txt=String(d.txt||'').trim().slice(0,160);if(!txt||r.m.length>=6)return;r.m.push(agora);escreve($('msgsD'),{p,txt});manda({t:'msg',p:{n:p.n,b:p.b,c:p.c,k:p.k},txt})}
@@ -143,7 +143,7 @@ function plateia(){
  let eu;try{eu=JSON.parse(localStorage.eu)}catch{}eu=eu?limpaPessoa(eu):{n:'',b:Math.random()*BASE|0,c:Math.random()*CORES.length|0};const tema=new URLSearchParams(location.search).get('tema')??TEMA_ATUAL;eu.b=daVez(eu.b,tema);const cid=sessionStorage.cid||(sessionStorage.cid=crypto.randomUUID());
  $('texto').textContent='Escolhe seu bonequinho, senta no sofá e deixa a voz rolando na Sala 1.';$('entrada').hidden=false;$('apelido').value=eu.n==='Sem nome'?'':eu.n;
  const fotos=new Map(),comFoto=p=>({...p,f:p?.f||fotos.get(p?.k)||''});
- let meuK=0;const X=extrasGaleria({manda:d=>manda(d),eu:()=>eu,lugar:()=>meuK,mostraDepois:x=>{document.body.classList.toggle('avaliando',x);if(!x)mostra()}});$('sairDepois').onclick=()=>{$('depois').hidden=true;document.body.classList.remove('avaliando');mostra()};
+ let meuK=0;const X=extrasGaleria({manda:d=>manda(d),eu:()=>eu,lugar:()=>meuK,aberta:()=>ligado&&dentro,mostraDepois:x=>{document.body.classList.toggle('avaliando',x);if(!x)mostra()}});$('sairDepois').onclick=()=>{$('depois').hidden=true;document.body.classList.remove('avaliando');mostra()};
  new MutationObserver(()=>$('tela').classList.toggle('reage',!$('reaCx').hidden)).observe($('reaCx'),{attributes:true,attributeFilter:['hidden']});
  // Intervalo: com contagem se a cabine escolheu, so o aviso se nao
  const rotP=()=>{const r=est.volta?est.volta-Date.now():0;$('pausado').textContent=!est.volta?'Pausado, já volta':r>0?'Intervalo, volta em '+minSeg(r):'Já vai voltar'};setInterval(()=>{if(est.pausado&&est.volta)rotP()},500);
