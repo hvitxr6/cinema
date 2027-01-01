@@ -20,4 +20,6 @@ const limpaPessoa=p=>({n:String(p?.n??'').replace(/[\u0000-\u001f\u200b-\u200f\u
 // So imagem pequena, feita aqui mesmo pelo navegador da pessoa
 const fotoOk=f=>typeof f==='string'&&f.length<16000&&/^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(f);
 let _uid=0;const unico=s=>{if(!s.includes('url(#'))return s;const u='_'+(++_uid);return s.replace(/(id="|url\(#)(\w+)/g,(m,a,b)=>a+b+u)}; // cada desenho com seus proprios recortes
-const boneco=(p,disco=true)=>p.f&&fotoOk(p.f)?`<img class="bon foto" alt="" src="${p.f}" style="border-color:${CORES[p.c]}">`:`<svg viewBox="0 0 100 100" class="bon${disco?' disco':''}${p.c===BRANCO?' br':''}" aria-hidden="true">${disco?`<rect width="100" height="100" fill="${CORES[p.c]}"/><g transform="${BONECOS[p.b][3]||'translate(5 13) scale(.9)'}">`:`<g transform="${BONECOS[p.b][2]||''}">`}${unico(BONECOS[p.b][1])}</g></svg>`;
+// alem da foto pequena, aceita a foto do perfil guardada no proprio site
+const caraOk=f=>typeof f==='string'&&/^\/api\/cara\/[0-9a-f]{16}\?[0-9a-z]+$/.test(f);
+const boneco=(p,disco=true)=>p.f&&(fotoOk(p.f)||caraOk(p.f))?`<img class="bon foto" alt="" src="${p.f}" style="border-color:${CORES[p.c]}">`:`<svg viewBox="0 0 100 100" class="bon${disco?' disco':''}${p.c===BRANCO?' br':''}" aria-hidden="true">${disco?`<rect width="100" height="100" fill="${CORES[p.c]}"/><g transform="${BONECOS[p.b][3]||'translate(5 13) scale(.9)'}">`:`<g transform="${BONECOS[p.b][2]||''}">`}${unico(BONECOS[p.b][1])}</g></svg>`;

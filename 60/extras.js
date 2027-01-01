@@ -11,7 +11,7 @@ let usaOuro=null;
 // ---- Ingressos: iguais para a galera e para a cabine
 const guarda=()=>{try{return JSON.parse(localStorage.ingressos||'[]')}catch{return []}};
 function fazIngresso(fim,p,lugar,nota,txt){const l=guarda();let t=l.find(x=>x.id===fim.id);if(!t){t={id:fim.id,num:(l.at(-1)?.num||0)+1};l.push(t)}const d=new Date(fim.ini),marco=MARCO_C[t.num];
- Object.assign(t,{titulo:fim.titulo,data:fmt({day:'2-digit',month:'2-digit',year:'numeric'},d),hora:fmt({hour:'2-digit',minute:'2-digit'},d).replace(':','h'),ouro:fim.ouro||t.ouro||'',lugar:lugar||1,turma:fim.turma,gente:fim.gente,tema:fim.tema,min:fim.min||t.min||0,carimbos:[...new Set([...(marco?[marco]:[]),...carsDe(t),...(fim.carimbos||[])])].slice(0,MAX_C),nota:nota||t.nota||0,txt:nota?txt:t.txt||'',p});
+ Object.assign(t,{titulo:fim.titulo,data:fmt({day:'2-digit',month:'2-digit',year:'numeric'},d),hora:fmt({hour:'2-digit',minute:'2-digit'},d).replace(':','h'),ouro:fim.ouro||t.ouro||'',lugar:lugar||1,turma:fim.turma,gente:fim.gente,tema:fim.tema,min:(fim.min&&!NA_CABINE&&self.viuMin!=null?self.viuMin:fim.min)||t.min||0,carimbos:[...new Set([...(marco?[marco]:[]),...carsDe(t),...(fim.carimbos||[])])].slice(0,MAX_C),nota:nota||t.nota||0,txt:nota?txt:t.txt||'',p});
  while(l.length>200)l.shift();try{localStorage.ingressos=JSON.stringify(l)}catch{}return t}
 // Clicou, vira: frente e verso
 const cartao=t=>{const b=cria('button','cartao'+(t.ouro&&!t.usado?' ouro':''));b.type='button';b.title='Ver de perto';b.setAttribute('aria-label','Ver de perto o ingresso de '+t.titulo);const d=cria('span','giro'),f=cria('span','lado'),v=cria('span','lado atras');f.innerHTML=ingresso(t);v.innerHTML=verso(t);d.append(f,v);b.append(d);b.onclick=()=>perto(t);return b};
@@ -82,7 +82,7 @@ function extrasDono({manda,pessoas,fala}){
   entrou(id){placar(id)},mudou(){pintaCar()},
   comecou(){ses={id:Math.random().toString(36).slice(2,12),ini:Date.now(),notas:new Map(),aberta:false,veio:new Map()};olhaRol();$('nota').hidden=true;ultimo=null;pintaCar()},
   zera(){if(ses)ses.ini=Date.now()},
-  acabou(titulo){if(!ses||Date.now()-ses.ini<MINIMO)return;ses.titulo=(titulo||'Sessão de cinema').slice(0,80);ses.aberta=true;pintaNotas();const f={id:ses.id,titulo:ses.titulo,ini:ses.ini,min:Math.round((Date.now()-ses.ini)/6e4),turma:pessoas.size+1,...extraIng(),gente:gente()};manda({t:'avalia',...f});entrega(f);sorteia(f,$('ouro').checked);meuIngresso(f);premia()},
+  acabou(titulo){if(!ses||Date.now()-ses.ini<MINIMO)return;ses.titulo=(titulo||'Sessão de cinema').slice(0,80);ses.aberta=true;pintaNotas();const f={id:ses.id,titulo:ses.titulo,ini:ses.ini,min:self.tempoPassado?.()||Math.round((Date.now()-ses.ini)/6e4),turma:pessoas.size+1,...extraIng(),gente:gente()};manda({t:'avalia',...f});entrega(f);sorteia(f,$('ouro').checked);meuIngresso(f);premia()},
   brinde(b){const f={...b,turma:pessoas.size+1,gente:gente()};manda({t:'brinde',...f});entrega(f);sorteia(f,$('avO').checked);$('nota').hidden=false;if(!ses)$('nTit').textContent=b.titulo;meuIngresso(f);fala({aviso:'Ingresso liberado: '+b.titulo})},
   chegou(p,d,id){
    if(d.t==='usaouro'){const l=ouros(),o=l.find(x=>x.tok===d.tok&&x.id===d.id),txt=String(d.txt||'').replace(/\s+/g,' ').trim().slice(0,40);if(!o||o.usado||!txt){manda({t:'ouroR',id:d.id,ok:false},id);return true}o.usado=txt;localStorage.ouros=JSON.stringify(l);manda({t:'ouroR',id:d.id,ok:true,txt},id);fala({aviso:p.n+' usou o dourado e escolheu: '+txt});manda({t:'festa'});$('ouroQ').textContent=p.n+' usou o dourado: '+txt;return true}

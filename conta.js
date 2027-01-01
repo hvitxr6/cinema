@@ -2,6 +2,9 @@
 const CONTA={eu:null,pronta:false},temHash=location.hash.length>12;
 async function api(c,o={}){const r=await fetch('/api/'+c,{credentials:'same-origin',...o});if(!r.ok)throw Error(r.status);return r.json()}
 const AVISO_L={ok:'',banido:'O dono do cinema bloqueou a sua entrada.',cancelou:'Você não terminou de entrar. É só tentar de novo.',fora:'Essa conta não está no nosso servidor do Discord. Entra nele primeiro, ou usa outra conta.',dono:'Essa chave não vale para esta conta.',secret:'O Discord recusou a senha do aplicativo. Quem cuida do site precisa trocar o secret na Cloudflare.',erro:'Não deu para entrar agora. Tenta de novo daqui a pouco.'};
+// Corta no meio e reduz; refazer a imagem tambem apaga local e outros dados da foto
+async function reduzFoto(a,lado=160){const i=await createImageBitmap(a),l=Math.min(i.width,i.height),c=document.createElement('canvas');c.width=c.height=lado;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.fillStyle='#fff';x.fillRect(0,0,lado,lado);x.drawImage(i,(i.width-l)/2,(i.height-l)/2,l,l,0,0,lado,lado);for(const q of [.85,.72,.58,.42,.3]){const f=c.toDataURL('image/jpeg',q);if(fotoOk(f))return f}throw Error('foto')}
+async function poeCara(img){const r=await api('cara',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({img})});if(r.erro)throw Error(r.erro);CONTA.eu.foto=r.foto;document.dispatchEvent(new CustomEvent('cara',{detail:img}));return r.foto}
 async function abreConta(){let d;try{d=await api('eu')}catch{document.dispatchEvent(new Event('semapi'));return}
  const q=new URLSearchParams(location.search),m=q.get('login');if(m){q.delete('login');history.replaceState(null,'',location.pathname+(q.size?'?'+q:'')+location.hash)}
  CONTA.pronta=true;CONTA.eu=d.eu;const cx=document.getElementById('conta');if(cx){cx.hidden=false;pintaConta(m)}
@@ -19,7 +22,7 @@ function pintaConta(m){const cx=document.getElementById('conta'),e=(t,c,x)=>{con
  // logado: um cartao so, que abre o perfil. Sair e apagar ficam la dentro, em Configuracoes
  const c=CONTA.eu,b=e('button','euC');b.type='button';b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-label','Abrir meu perfil');const n=e('span','euN');n.append(e('b','',c.nome),e('small','euT',c.titulo));
  // o mesmo bonequinho do perfil; trocou, muda aqui na hora
- const s=[...c.nome].reduce((a,x)=>a+x.charCodeAt(0),0),cara=x=>{const f=figura(limpaPessoa({n:c.nome,b:x.b,c:x.c,f:''}));b.querySelector('.i')?.remove();b.prepend(f)};cara(c.boneco||{b:s%12,c:s%8});document.addEventListener('boneco',()=>{try{cara(JSON.parse(localStorage.eu))}catch{}});
+ const s=[...c.nome].reduce((a,x)=>a+x.charCodeAt(0),0),cara=x=>{const f=figura(limpaPessoa({n:c.nome,b:x.b,c:x.c}));if(c.foto)f.innerHTML=boneco({c:x.c,f:c.foto});ult=x;b.querySelector('.i')?.remove();b.prepend(f)};let ult;document.addEventListener('cara',()=>cara(ult));cara(c.boneco||{b:s%12,c:s%8});document.addEventListener('boneco',()=>{try{cara(JSON.parse(localStorage.eu))}catch{}});
  const p=e('span','euP');p.append(e('b','',String(c.pontos||0)),e('small','',c.pontos===1?'ponto':'pontos'));b.append(n,p);b.onclick=()=>self.abrePerfil?.();cx.classList.add('dentro');cx.append(b);
  if(c.cabine){const k=e('a','cabA','Abrir a cabine'),w=e('div','cabL');k.href=location.pathname+'cabine';w.append(k);if(c.dono){const m=e('button','','Membros');m.type='button';m.onclick=()=>self.abreMembros();w.append(m)}cx.append(w)}}
 const saiConta=async()=>{await junta();await api('sair',{method:'POST'});localStorage.removeItem('ingressos');sessionStorage.removeItem('sala');location.href=location.pathname};
