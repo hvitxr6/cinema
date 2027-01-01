@@ -1,0 +1,1 @@
+UPDATE agenda SET dura='1h49',generos='Terror e suspense',flyer='/flyers/obsessao.jpg',sinopse='Bear trabalha numa loja de música e é apaixonado há anos pela melhor amiga, Nikki. Depois de mais uma declaração que não dá certo, ele quebra um amuleto misterioso que concede um único desejo e pede que ela o ame. O desejo se realiza, e esse amor vira um pesadelo.' WHERE id='obsessao';
