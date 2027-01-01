@@ -47,14 +47,14 @@ async function ingressos(req,db,eu){
  for(let i=0;i<q.length;i+=50)await db.batch(q.slice(i,i+50));return ingressos(new Request(req.url),db,eu)}
 
 // Roletas: listas e sorteios do servidor inteiro. O dono faz tudo; os outros so o que ele liberou (-1 = sem limite, 0 = nao pode)
-const MAXR=20,MAXI=500,FATIAS=24,igual=(a,b)=>a.toLowerCase()===b.toLowerCase();
+const MAXR=20,MAXI=2000,FATIAS=24,igual=(a,b)=>a.toLowerCase()===b.toLowerCase();
 const sorteia=n=>{const lim=Math.floor(2**32/n)*n;let r;do r=crypto.getRandomValues(new Uint32Array(1))[0];while(r>=lim);return r%n};
 async function roletas(req,db,eu){const dono=eu.id===await conf(db,'dono');
  const estado=async(erro='',sabe='')=>{const [a,b,c]=await db.batch([db.prepare('SELECT id,nome,temp,dados FROM roletas ORDER BY temp DESC,criada'),db.prepare('SELECT gira,poe FROM passes WHERE pessoa=?').bind(eu.id),db.prepare('SELECT p.id,p.nome,coalesce(s.gira,0) gira,coalesce(s.poe,0) poe FROM pessoas p LEFT JOIN passes s ON s.pessoa=p.id WHERE p.id<>? ORDER BY p.nome LIMIT 200').bind(dono?eu.id:'')]);
   const meu=b.results[0]||{gira:0,poe:0},d={rol:a.results.map(r=>({id:r.id,nome:r.nome,temp:!!r.temp,...JSON.parse(r.dados)})),eu:dono?{dono,gira:-1,poe:-1}:{dono,...meu}};if(dono){d.gente=c.results;try{d.saiu=JSON.parse(await conf(db,'saiu'))}catch{d.saiu=[]}}
   const v=(await resumo(JSON.stringify(d))).slice(0,16);if(v===sabe&&!erro)return json({mesmo:true,v});for(const r of d.rol)if(r.giro)r.giro.ha=Date.now()-r.giro.quando;return json({...d,v,erro})};
  if(req.method==='GET')return estado('',new URL(req.url).searchParams.get('v'));
- const t=await req.text();if(t.length>80000)return estado('grande');const o=JSON.parse(t),nome=texto(o.nome,60).replace(/\s+/g,' '),filmes=l=>{const v=new Set();return (Array.isArray(l)?l:[]).slice(0,MAXI*2).map(x=>texto(x,60).replace(/\s+/g,' ')).filter(x=>x&&!v.has(x.toLowerCase())&&v.add(x.toLowerCase()))};
+ const t=await req.text();if(t.length>400000)return estado('grande');const o=JSON.parse(t),nome=texto(o.nome,60).replace(/\s+/g,' '),filmes=l=>{const v=new Set();return (Array.isArray(l)?l:[]).slice(0,MAXI*2).map(x=>texto(x,60).replace(/\s+/g,' ')).filter(x=>x&&!v.has(x.toLowerCase())&&v.add(x.toLowerCase()))};
  if(!dono&&!['gira','poe'].includes(o.op))return estado('permissao');
  if(o.op==='passe'){const n=v=>Math.max(-1,Math.min(99,Math.trunc(+v)||0));await db.prepare('INSERT INTO passes SELECT id,?,? FROM pessoas WHERE id=? ON CONFLICT(pessoa) DO UPDATE SET gira=excluded.gira,poe=excluded.poe').bind(n(o.gira),n(o.poe),texto(o.pessoa,24)).run();return estado()}
  if(o.op==='nova'){if(!nome)return estado('nome');const r=await db.prepare('INSERT INTO roletas SELECT ?,?,?,?,? WHERE (SELECT count(*) FROM roletas)<?').bind(sorte(5),nome.slice(0,30),o.temp?1:0,JSON.stringify({itens:filmes(o.poe).slice(0,MAXI),giro:null}),Date.now(),MAXR).run();return estado(r.meta.changes?'':'muitas')}

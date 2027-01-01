@@ -1,14 +1,14 @@
 // Roletas da home. Com login, as listas e os sorteios sao os mesmos para todo mundo; sem login, ficam so neste navegador.
-const COR_R=[['#B3242F','#FFF0DA'],['#FFF0DA','#3A101C'],['#6E1822','#FFF0DA'],['#F0C56E','#3A101C']],FATIAS=24;
-const ERRO_R={permissao:'O dono ainda não liberou isso para você.',repetido:'Esse já está na roleta.',cheia:'Cabem 500 títulos em cada roleta.',girando:'Espera a roleta parar e tenta de novo.',poucos:'Põe pelo menos dois títulos.',nome:'Falta o nome.',muitas:'Cabem 20 roletas. Apaga uma antes.',ultima:'Precisa sobrar pelo menos uma roleta.',sumiu:'Essa roleta foi apagada.',ocupada:'Muita gente mexendo. Tenta de novo.',grande:'Essa lista é grande demais.'};
+const COR_R=[['#B3242F','#FFF0DA'],['#FFF0DA','#3A101C'],['#6E1822','#FFF0DA'],['#F0C56E','#3A101C']],FATIAS=24,MAXT=2000;
+const ERRO_R={permissao:'O dono ainda não liberou isso para você.',repetido:'Esse já está na roleta.',cheia:'Cabem 2.000 títulos em cada roleta.',girando:'Espera a roleta parar e tenta de novo.',poucos:'Põe pelo menos dois títulos.',nome:'Falta o nome.',muitas:'Cabem 20 roletas. Apaga uma antes.',ultima:'Precisa sobrar pelo menos uma roleta.',sumiu:'Essa roleta foi apagada.',ocupada:'Muita gente mexendo. Tenta de novo.',grande:'Essa lista é grande demais.'};
 // Repetido fica com a primeira grafia
 const unicos=l=>{const v=new Set();return l.filter(x=>!v.has(x.toLowerCase())&&v.add(x.toLowerCase()))};
 // Uma linha por titulo. Tira marcador e numeracao ("- ", "1. ", "2) "), sem estragar "1917" nem "2001: Uma Odisseia"
-const leLista=t=>unicos(String(t).split(/\r?\n/).map(l=>l.replace(/^\s*(?:[-*•–]\s+|\d{1,3}[.)]\s+)/,'').replace(/\s+/g,' ').trim().slice(0,60).trim()).filter(Boolean));
+const leLista=t=>unicos(String(t).split(/\r?\n/).map(l=>l.replace(/^\s*(?:[-*•–]\s+|\d{1,4}[.)]\s+)/,'').replace(/\s+/g,' ').trim().slice(0,60).trim()).filter(Boolean));
 // O Bloco de Notas salva em mais de um formato; acerta os acentos em todos
 const leTxt=b=>{const u=new Uint8Array(b);if(u[0]===0xFF&&u[1]===0xFE)return new TextDecoder('utf-16le').decode(b);if(u[0]===0xFE&&u[1]===0xFF)return new TextDecoder('utf-16be').decode(b);try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch{return new TextDecoder('windows-1252').decode(b)}};
 function iniciaRoleta(){const q=i=>document.getElementById(i),E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e},B=(x,c,f)=>{const b=E('button',c,x);b.type='button';b.onclick=f;return b};
- const cx=q('roleta');if(!cx)return;const calma=matchMedia('(prefers-reduced-motion: reduce)').matches,vistos=new Map();let est={rol:[],eu:{dono:true,gira:-1,poe:-1}},sel=sessionStorage.roletaSel||'',ang=0,rodando=false,junto=false,ult='',ver='',primeira=true;
+ const cx=q('roleta');if(!cx)return;const calma=matchMedia('(prefers-reduced-motion: reduce)').matches,vistos=new Map();let est={rol:[],eu:{dono:true,gira:-1,poe:-1}},sel=sessionStorage.roletaSel||'',ang=0,rodando=false,junto=false,ult='',ver='',feita='',primeira=true;
  const pega=()=>{try{const a=JSON.parse(localStorage.roletas);if(a.length)return a}catch{}let v={};try{v=JSON.parse(localStorage.roleta)||{}}catch{}return [{id:'filmes',nome:'Filmes',temp:false,itens:v.itens||[],giro:null}]};
  const atual=()=>est.rol.find(r=>r.id===sel)||est.rol.find(r=>!r.temp)||est.rol[0]||{id:'',nome:'',itens:[],giro:null};
  const pt=(a,r)=>[(Math.sin(a)*r).toFixed(2),(-Math.cos(a)*r).toFixed(2)];
@@ -19,7 +19,7 @@ function iniciaRoleta(){const q=i=>document.getElementById(i),E=(t,c,x)=>{const 
    const mx=n>16?15:17,nome=t.length>mx?t.slice(0,mx-1).trim()+'…':t,tam=Math.min(11,Math.max(5.5,Math.min(f*52,118/nome.length)));
    s+=`<text transform="rotate(${((a+f/2)*180/Math.PI-90).toFixed(2)}) translate(91 0)" text-anchor="end" dominant-baseline="central" font-size="${tam.toFixed(1)}" font-weight="800" fill="${tx}">${nome.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</text>`});g.innerHTML=s}
  const conta=n=>n+(n===1?' título':' títulos'),vezes=n=>n===1?'1 vez':n+' vezes';
- function lista(){const r=atual(),eu=est.eu,l=q('rLista');l.replaceChildren();for(const t of r.itens){const li=E('li','',t);if(eu.dono){const b=B('Tirar','',()=>faz({op:'tira',nome:t}));b.setAttribute('aria-label','Tirar '+t);b.disabled=rodando;li.append(b)}l.append(li)}
+ function lista(){const r=atual(),eu=est.eu,l=q('rLista'),ch=r.id+eu.dono+r.itens.join('|');if(q('rDet').open&&ch!==feita){feita=ch;l.replaceChildren(...r.itens.map(t=>{const li=E('li','',t);if(eu.dono){const b=B('Tirar','',()=>faz({op:'tira',nome:t}));b.setAttribute('aria-label','Tirar '+t);li.append(b)}return li}))}
   const s=q('rQual');s.replaceChildren(...est.rol.map(x=>{const o=E('option','',x.temp?x.nome+' (temporária)':x.nome);o.value=x.id;return o}));s.value=r.id;s.disabled=rodando;
   q('rGirar').disabled=rodando||r.itens.length<2||!eu.gira;q('rForm').hidden=!eu.poe;q('rEditar').hidden=!eu.dono;q('rConta').textContent=r.itens.length?conta(r.itens.length):'Vazia';
   const p=[];if(!eu.dono){if(!eu.gira&&!eu.poe)p.push('O dono escolhe quem gira e quem põe filme.');else{p.push(eu.gira<0?'Você pode girar à vontade':eu.gira?'Você pode girar '+vezes(eu.gira):'Você não pode girar agora');p.push(eu.poe<0?'e pôr quantos filmes quiser.':eu.poe?'e pôr '+(eu.poe===1?'1 filme.':eu.poe+' filmes.'):'e não pode pôr filme.')}}
@@ -41,22 +41,23 @@ function iniciaRoleta(){const q=i=>document.getElementById(i),E=(t,c,x)=>{const 
   const r=atual(),c=JSON.stringify([r.id,r.itens,r.giro&&r.giro.id]);if(gira)roda(r,true);else if(c!==ult)mostra();else lista();ult=c;if(q('rEd').open)pintaEd()}
  // sem login: mesmas regras, so que aqui
  function local(o){const rol=pega(),r=rol.find(x=>x.id===o.id),tem=(l,n)=>l.some(x=>x.toLowerCase()===n.toLowerCase());let erro='',ha=1e9;
-  if(o.op==='nova')rol.unshift({id:Date.now().toString(36),nome:o.nome.slice(0,30),temp:!!o.temp,itens:o.poe.slice(0,500),giro:null});else if(!r)erro='sumiu';
-  else if(o.op==='poe'){if(tem(r.itens,o.nome))erro='repetido';else if(r.itens.length>=500)erro='cheia';else r.itens.push(o.nome)}else if(o.op==='tira')r.itens=r.itens.filter(x=>x!==o.nome);
+  if(o.op==='nova')rol.unshift({id:Date.now().toString(36),nome:o.nome.slice(0,30),temp:!!o.temp,itens:o.poe.slice(0,MAXT),giro:null});else if(!r)erro='sumiu';
+  else if(o.op==='poe'){if(tem(r.itens,o.nome))erro='repetido';else if(r.itens.length>=MAXT)erro='cheia';else r.itens.push(o.nome)}else if(o.op==='tira')r.itens=r.itens.filter(x=>x!==o.nome);
   else if(o.op==='apaga'){if(rol.length<2)erro='ultima';else rol.splice(rol.indexOf(r),1)}
-  else if(o.op==='lista'){r.itens=r.itens.filter(x=>!tem(o.tira,x));for(const x of o.poe)if(!tem(r.itens,x))r.itens.push(x);r.itens=r.itens.slice(0,500);if(o.nome)r.nome=o.nome.slice(0,30)}
+  else if(o.op==='lista'){r.itens=r.itens.filter(x=>!tem(o.tira,x));for(const x of o.poe)if(!tem(r.itens,x))r.itens.push(x);r.itens=r.itens.slice(0,MAXT);if(o.nome)r.nome=o.nome.slice(0,30)}
   else if(o.op==='gira'){const n=r.itens.length,s=()=>crypto.getRandomValues(new Uint32Array(1))[0]%n,g=s();let f=r.itens;if(n>FATIAS){const c=new Set([g]);while(c.size<FATIAS)c.add(s());f=[...c].sort((a,b)=>a-b).map(i=>r.itens[i])}r.giro={id:Date.now().toString(36)+'0000',ganhou:r.itens[g],itens:f,de:n,por:''};ha=0}
   localStorage.roletas=JSON.stringify(rol);return {rol:rol.map(x=>({...x,giro:x.giro&&{...x.giro,ha:x===r?ha:1e9}})),eu:{dono:true,gira:-1,poe:-1},erro}}
  async function faz(o){if(rodando)return 'girando';q('rErro').textContent='';let d;try{d=junto?await api('roletas',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:atual().id,...o})}):local({id:atual().id,...o})}catch{q('rErro').textContent=q('eErro').textContent='Não deu agora. Tenta de novo.';return 'falhou'}
   chegou(d);if(d.erro)q('rErro').textContent=q('eErro').textContent=ERRO_R[d.erro]||'Não deu agora. Tenta de novo.';return d.erro||''}
  q('rForm').onsubmit=async e=>{e.preventDefault();const t=q('rNome').value.replace(/\s+/g,' ').trim().slice(0,60);if(t&&!await faz({op:'poe',nome:t}))q('rNome').value=''};
+ q('rDet').addEventListener('toggle',()=>lista());
  q('rGirar').onclick=()=>{q('rGirar').disabled=true;faz({op:'gira'}).then(()=>{if(!rodando)lista()})};
  q('rQual').onchange=e=>{sel=sessionStorage.roletaSel=e.target.value;q('rErro').textContent='';mostra();const r=atual();ult=JSON.stringify([r.id,r.itens,r.giro&&r.giro.id])};
  // ---- janela do dono
  let ed=null; // {id ou null, temp, base: como a lista estava ao abrir}
  const abreEd=()=>{q('eErro').textContent='';q('eOk').textContent='';if(!q('rEd').open)q('rEd').showModal();aba(false);edita(atual().id)};
  const aba=g=>{q('eListas').hidden=g;q('eGente').hidden=!g;q('eAbaL').setAttribute('aria-pressed',!g);q('eAbaG').setAttribute('aria-pressed',g)};
- const contaEd=()=>{const n=leLista(q('eTexto').value).length;q('eConta').textContent=conta(n)+(n>500?'. Cabem 500':'');q('eSalva').disabled=n>500};
+ const contaEd=()=>{const n=leLista(q('eTexto').value).length;q('eConta').textContent=conta(n)+(n>MAXT?'. Cabem 2.000':'');q('eSalva').disabled=n>MAXT};
  const poeEd=(id,temp,nome,itens)=>{ed={id,temp,base:itens};q('eNome').value=nome;q('eTexto').value=itens.join('\n');q('eTemp').checked=temp;q('eTempL').hidden=!!id;q('eApaga').hidden=!id;solta();q('eSalva').textContent=id?'Salvar':'Criar roleta';q('eErro').textContent='';q('eOk').textContent='';contaEd();pintaEd()};
  const edita=id=>{const r=est.rol.find(x=>x.id===id);if(r)poeEd(r.id,r.temp,r.nome,[...r.itens])};
  const nova=(temp,nome='')=>{poeEd(null,temp,nome,[]);(nome?q('eTexto'):q('eNome')).focus()};
