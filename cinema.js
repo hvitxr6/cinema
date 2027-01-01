@@ -25,7 +25,7 @@ function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=19;
+const VERSAO=21;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -56,7 +56,9 @@ function cabine(){
  function meu(){eu.b=daVez(eu.b,$('tema').value);const s=$('meuB');s.replaceChildren();BONECOS.forEach(([n],i)=>{if(daVez(i,$('tema').value)===i)s.append(new Option(n,i))});s.value=eu.b;$('meuN').value=eu.n;$('meu').innerHTML=boneco(eu);localStorage.dono=JSON.stringify(eu)}
  $('meuB').onchange=()=>{eu.b=+$('meuB').value;meu();estado()};$('meuN').onchange=()=>{eu=limpaPessoa({...eu,n:$('meuN').value||'Cabine'});meu();estado()};
  const X=extrasDono({manda,pessoas,fala:m=>fala(m)});let volta=0;
- const estado=para=>manda({t:'estado',resta:pausado&&volta?Math.max(0,volta-Date.now()):null,v:VERSAO,nome:$('nome').value.trim(),filme:!!filme,pausado,gente:lista(),ocup:ocupados()},para);
+ // Avisa o site o que esta passando, para o programinha do Discord (so com login)
+ let iniF=0,tAg=0;const avisaAgora=()=>{if(!CONTA.eu)return;clearTimeout(tAg);tAg=setTimeout(()=>api('agora',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({filme:!!filme,nome:$('nome').value.trim(),pausado,turma:pessoas.size,ini:iniF})}).catch(()=>{}),700)};setInterval(()=>{if(filme)avisaAgora()},40000);
+ const estado=para=>{if(!para)avisaAgora();manda({t:'estado',resta:pausado&&volta?Math.max(0,volta-Date.now()):null,v:VERSAO,nome:$('nome').value.trim(),filme:!!filme,pausado,gente:lista(),ocup:ocupados()},para)};
  $('copiar').onclick=async()=>{await navigator.clipboard.writeText($('link').value);$('copiar').textContent='Copiado';setTimeout(()=>$('copiar').textContent='Copiar',1500)};
  $('tema').onchange=()=>{localStorage.tema=$('tema').value;link();meu();for(const p of pessoas.values())p.b=daVez(p.b,$('tema').value);pinta();estado()};
  $('nome').value=localStorage.nome||'';$('nome').onchange=()=>{localStorage.nome=$('nome').value;estado()};
@@ -117,7 +119,7 @@ function cabine(){
   if(!a)return larga('Veio sem som. Escolhe de novo e liga a opção de compartilhar o áudio, no rodapé da janelinha.');
   if(!$('dono').dataset.no)return larga('A sala ainda está abrindo. Espera uns segundos e tenta de novo.');
   window.ocupado=true;v.contentHint='motion';a.contentHint='music';v.addEventListener('ended',parar);filme=f;pausado=false;await troca(v,a);
-  $('previa').srcObject=f;$('comecar').hidden=true;$('parar').hidden=$('alterna').hidden=$('tempoP').hidden=false;X.comecou();$('alterna').textContent='Avisar que pausei';medir(f);estado()};
+  $('previa').srcObject=f;$('comecar').hidden=true;$('parar').hidden=$('alterna').hidden=$('tempoP').hidden=false;X.comecou();iniF=Date.now();$('alterna').textContent='Avisar que pausei';medir(f);estado()};
  function medir(f){$('somcx').hidden=false;const n=ac.createAnalyser();n.fftSize=1024;const src=ac.createMediaStreamSource(new MediaStream(f.getAudioTracks()));src.connect(n);const d=new Float32Array(1024);
   const passo=()=>{if(filme!==f)return src.disconnect();n.getFloatTimeDomainData(d);const r=Math.sqrt(d.reduce((s,x)=>s+x*x,0)/1024);$('nivel').style.width=Math.min(100,Math.max(0,(20*Math.log10(r+1e-6)+60)*1.9))+'%';setTimeout(passo,60)};passo()}
  async function parar(){const f=filme;if(!f)return;filme=null;window.ocupado=false;pausado=false;some();await troca(mudoV,mudoA);f.getTracks().forEach(t=>t.stop());$('previa').srcObject=null;$('comecar').hidden=false;$('parar').hidden=$('alterna').hidden=$('tempoP').hidden=$('somcx').hidden=true;volta=0;clearInterval(relP);$('envio').textContent='Nada ainda';estado();X.acabou($('nome').value.trim())}
@@ -212,4 +214,5 @@ function plateia(){
  $('pip').onclick=async()=>{try{if(janela)return janela.close();if(document.pictureInPictureElement)return await document.exitPictureInPicture();if(DP)await propria();else{if(document.fullscreenElement)await document.exitFullscreen();await v.requestPictureInPicture()}if(document.fullscreenElement)document.exitFullscreen()}catch{$('pip').textContent='Não deu';setTimeout(()=>rotulo(0),2000)}};
  v.addEventListener('enterpictureinpicture',()=>rotulo(1));v.addEventListener('leavepictureinpicture',()=>{rotulo(0);if(!$('tela').hidden)v.play().catch(()=>{})});
  let h;const mexeu=()=>{$('tela').classList.remove('quieto');clearTimeout(h);h=setTimeout(()=>$('tela').classList.add('quieto'),2500)};addEventListener('pointermove',mexeu);addEventListener('keydown',mexeu);mexeu();vai(true);conecta()}
+if($('pertoF')){$('pertoF').onclick=largar;$('perto').addEventListener('close',()=>{mao?.solta();mao=null});$('perto').addEventListener('click',e=>{if(e.target===$('perto'))largar()});document.documentElement.style.setProperty('--furos',`url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 360" preserveAspectRatio="none"><path d="'+FORMA+'"/></svg>')}")`)}
 iniciaRoleta();abreConta();
