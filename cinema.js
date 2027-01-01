@@ -12,9 +12,9 @@ async function firme(pc){const reduz=REDUZ[localStorage.q||'3500']||1.5;for(cons
 const _rem=PC.prototype.setRemoteDescription;PC.prototype.setRemoteDescription=function(d,...a){if(d?.type==='answer'&&d.sdp){const v=(d.sdp.match(/m=video \d+ \S+ (\d+)/)||[])[1];if(v){const x='x-google-start-bitrate=2500',f=new RegExp(`a=fmtp:${v} ([^\\r\\n]*)`);let sdp=d.sdp;sdp=f.test(sdp)?sdp.replace(f,`a=fmtp:${v} $1;${x}`):sdp.replace(new RegExp(`(a=rtpmap:${v} [^\\r\\n]*\\r\\n)`),`$1a=fmtp:${v} ${x}\r\n`);d={type:d.type,sdp}}}return _rem.call(this,d,...a)};
 const _loc=PC.prototype.setLocalDescription;PC.prototype.setLocalDescription=async function(...a){const r=await _loc.apply(this,a);await firme(this);return r};
 
-const dono=new URLSearchParams(location.search).has('transmitir');
+const dono=new URLSearchParams(location.search).has('transmitir')||/\/cabine$/.test(location.pathname),RAIZ=location.origin+location.pathname.replace(/cabine$/,'');
 let sala=(location.hash.slice(1)||sessionStorage.sala||'').replace(/\W/g,'');
-if(dono&&sala.length<12){sala=localStorage.sala||[...crypto.getRandomValues(new Uint8Array(12))].map(b=>(b%36).toString(36)).join('');localStorage.sala=sala;if(!sessionStorage.sala)history.replaceState(null,'','#'+sala)}
+if(dono&&sala.length<12){sala=localStorage.sala||[...crypto.getRandomValues(new Uint8Array(12))].map(b=>(b%36).toString(36)).join('');localStorage.sala=sala;if(!/cabine$/.test(location.pathname))history.replaceState(null,'','#'+sala)}
 const novo=()=>new VDONinjaSDK({password:sala,salt:'cinema',autoRecover:true,autoRelay:true,maxReconnectAttempts:50});
 const ID='filme2_'+sala,ROOM='cinema2_'+sala; // o 2 deixa de fora as cabines antigas (ate a versao 8)
 
@@ -25,7 +25,7 @@ function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=21;
+const VERSAO=22;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -42,7 +42,10 @@ if(dono)cabine();else if(sala.length<12){$('saguao').hidden=false;document.body.
 function cabine(){
  for(const [k,t] of Object.entries(TEMAS))$('tema').append(new Option(t.nome,k));$('tema').value=localStorage.tema??TEMA_ATUAL;
  $('espera').hidden=true;$('saguao').remove();$('lobby').remove();$('dono').hidden=false;
- const link=()=>$('link').value=location.href.split(/[?#]/)[0]+'?tema='+($('tema').value||'nenhum')+'#'+sala;link();
+ // logado, o link da galera e so o endereco; sem login, precisa do codigo
+ const link=()=>{const x=$('tema').value===TEMA_ATUAL?'':'?tema='+($('tema').value||'nenhum');$('link').value=RAIZ+x+(CONTA.eu?'':'#'+sala)};link();document.addEventListener('conta',link);document.addEventListener('semconta',()=>$('entraC').hidden=false);
+ // com filme passando abre em outra aba, para nao derrubar a sessao
+ $('casaC').onclick=()=>{if(filme)window.open(RAIZ,'_blank');else location.href=RAIZ};
  // So uma cabine por navegador: a que abrir por ultimo assume
  const canal=new BroadcastChannel('cabine_'+sala),minha=crypto.randomUUID();canal.onmessage=async e=>{if(e.data===minha)return;await parar();await vdo?.disconnect();vdo=null;delete $('dono').dataset.no;$('comecar').disabled=true;aviso('Você abriu a cabine em outra aba, e ela assumiu a sala. Pode fechar esta.')};canal.postMessage(minha);
  const ac=new AudioContext(),pessoas=new Map(),fora=new Set(),ritmo=new Map();let vdo,filme=null,pausado=false,mudoV,mudoA;

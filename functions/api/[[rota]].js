@@ -21,9 +21,9 @@ export function limpa(t){if(!t||typeof t!=='object')return null;const id=texto(t
 
 async function entrar({request,env}){const u=new URL(request.url),st=sorte(24),chave=texto(u.searchParams.get('chave'),64).replace(/[^0-9a-f]/g,'');
  const q=new URLSearchParams({client_id:APP,response_type:'code',redirect_uri:SITE+'/api/volta',scope:'identify guilds.members.read'+(chave?' guilds':''),state:st,prompt:chave?'consent':'none'});
- return vai('https://discord.com/oauth2/authorize?'+q,poe('__Host-volta',st+'.'+chave,600))}
+ return vai('https://discord.com/oauth2/authorize?'+q,poe('__Host-volta',st+'.'+chave+'.'+(u.searchParams.get('para')==='cabine'?'cabine':''),600))}
 
-async function volta({request,env}){const u=new URL(request.url),db=env.DB,[st,chave='']=cookie(request,'__Host-volta').split('.'),some=poe('__Host-volta','',0);
+async function volta({request,env}){const u=new URL(request.url),db=env.DB,[st,chave='',para='']=cookie(request,'__Host-volta').split('.'),some=poe('__Host-volta','',0);
  const fim=m=>vai(SITE+'/?login='+m,some);if(!st||st!==u.searchParams.get('state'))return fim('erro');const code=u.searchParams.get('code');if(!code)return fim('cancelou');
  const r=await fetch(API+'/oauth2/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:APP,client_secret:env.DISCORD_SECRET,grant_type:'authorization_code',code,redirect_uri:SITE+'/api/volta'})});
  if(!r.ok){console.log('token',r.status);return fim(r.status===401?'secret':'erro')}
@@ -36,7 +36,7 @@ async function volta({request,env}){const u=new URL(request.url),db=env.DB,[st,c
  if(chave){const l=await(await pega('/users/@me/guilds')).json(),meu=Array.isArray(l)&&l.find(g=>g.id===serv&&g.owner);if(!meu||await resumo(chave)!==await conf(db,'chave'))return fim('dono');await db.batch([db.prepare('INSERT OR REPLACE INTO config VALUES (?,?)').bind('dono',eu.id),db.prepare('DELETE FROM config WHERE chave=?').bind('chave')])}
  await solta();const t=sorte(32),a=Date.now();
  await db.batch([db.prepare('INSERT INTO pessoas VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET nome=excluded.nome,foto=excluded.foto,vista=excluded.vista').bind(eu.id,texto(nome,32)||'Sem nome',foto,a,a),db.prepare('DELETE FROM sessoes WHERE expira<?').bind(a),db.prepare('INSERT INTO sessoes VALUES (?,?,?)').bind(await resumo(t),eu.id,a+MES)]);
- return vai(SITE+'/?login=ok',some,poe('__Host-gato',t,MES/1000))}
+ return vai(SITE+(para==='cabine'?'/cabine':'/?login=ok'),some,poe('__Host-gato',t,MES/1000))}
 
 async function ingressos(req,db,eu){
  if(req.method==='GET'){const {results}=await db.prepare('SELECT cod,dados FROM ingressos WHERE pessoa=? ORDER BY mudou LIMIT 300').bind(eu.id).all();return json(results.map(r=>({...JSON.parse(r.dados),cod:r.cod})))}
