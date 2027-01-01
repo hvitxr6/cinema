@@ -15,12 +15,16 @@ class Camada{constructor(id){this.id=id;this.enc=null;this.receita=null;this.ult
   this.enc=new VideoEncoder({output:x=>this.sai(x),error:e=>postMessage({erro:e.message})});this.enc.configure(c);this.receita=null;this.hd=W*H>1280*736;this.quer=true;this.ultKey=0;postMessage({modo:c.hardwareAcceleration,w:W,h:H,cam:this.id})}
  poe(f){if(!this.enc||this.enc.encodeQueueSize>4)return;const t=agora(),k=this.quer?t-this.ultKey>250:t-this.ultKey>GOP;if(k){this.ultKey=t;this.quer=false}this.enc.encode(f,{keyFrame:k})}
  fecha(){if(this.enc&&this.enc.state!=='closed')this.enc.close();this.enc=null;this.w=0}}
-const cams=[new Camada(0),new Camada(1)];let aj={taxa:8e6,redz:1},leve=false,vez=0,ultF=null,ultT=0;
-setInterval(()=>{if(!ultF||agora()-ultT<700)return;ultT=agora();const g=new VideoFrame(ultF,{timestamp:Math.round(ultT*1000)});cams[0].poe(g);if(leve)cams[1].poe(g);g.close()},250);
+const cams=[new Camada(0),new Camada(1)];let copia=null,direto=true,aj={taxa:8e6,redz:1},leve=false,vez=0,ultF=null,ultT=0;
+// a mesma imagem vai para a Cloudflare, que tem o proprio compressor
+const espelha=f=>{if(!copia)return;const c=f.clone();if(copia.desiredSize<=0)return c.close();copia.write(c).catch(()=>c.close())};
+setInterval(()=>{if(!ultF||agora()-ultT<700)return;ultT=agora();const g=new VideoFrame(ultF,{timestamp:Math.round(ultT*1000)});if(direto){cams[0].poe(g);if(leve)cams[1].poe(g)}espelha(g);g.close()},250);
 async function comprime(r){const eu=++vez,l=r.getReader();let off=null;try{while(eu===vez){const {value:f,done}=await l.read();if(done)break;try{const w=f.displayWidth&~1,h=f.displayHeight&~1;
   if(cams[0].w!==w||cams[0].h!==h)await cams[0].prepara(w,h,aj.taxa,aj.redz);if(leve&&(cams[1].w!==w||cams[1].h!==h))await cams[1].prepara(w,h,2.2e6,Math.max(1,Math.max(w/960,h/540)));if(!leve&&cams[1].enc)cams[1].fecha();
   if(off===null||Math.abs(agora()*1000-(f.timestamp+off))>3e5)off=agora()*1000-f.timestamp;
-  const g=new VideoFrame(f,{timestamp:Math.round(f.timestamp+off),visibleRect:{x:f.visibleRect.x&~1,y:f.visibleRect.y&~1,width:Math.min(w,f.visibleRect.width&~1),height:Math.min(h,f.visibleRect.height&~1)}});cams[0].poe(g);if(leve)cams[1].poe(g);ultF?.close();ultF=g;ultT=agora()}finally{f.close()}}}catch(e){postMessage({erro:e.message})}l.cancel().catch(()=>{});if(eu===vez){ultF?.close();ultF=null;cams.forEach(c=>c.fecha())}}
+  const g=new VideoFrame(f,{timestamp:Math.round(f.timestamp+off),visibleRect:{x:f.visibleRect.x&~1,y:f.visibleRect.y&~1,width:Math.min(w,f.visibleRect.width&~1),height:Math.min(h,f.visibleRect.height&~1)}});if(direto){cams[0].poe(g);if(leve)cams[1].poe(g)}espelha(g);ultF?.close();ultF=g;ultT=agora()}finally{f.close()}}}catch(e){postMessage({erro:e.message})}l.cancel().catch(()=>{});if(eu===vez){ultF?.close();ultF=null;cams.forEach(c=>c.fecha())}}
+// Pela Cloudflare quem comprime e o navegador; aqui so garante a receita em todo quadro-chave, uma por qualidade
+const trf={},trfT={};onrtctransform=e=>{const x=trf[e.transformer.options.rid]=e.transformer,por=new Map();x.readable.pipeThrough(new TransformStream({transform(f,c){if(f.type==='key'){const k=f.getMetadata().synchronizationSource;let m=por.get(k);if(!m)por.set(k,m=new Camada(9));const d=new Uint8Array(f.data),n=m.comReceita(d);if(n!==d)f.data=n.buffer}c.enqueue(f)}})).pipeTo(x.writable).catch(()=>{})};
 // ---- galera
 let dec=null,camD=-1,gen=null,fila=[],desl=null,peca=[],espKey=true,tempo=0,total=0,base=1e15,baseAnt=1e15,atrasos=[],alvo=120,semSom=0,mostrou=0,lento=0;
 function abre(hd,cam){const velho=dec;if(velho&&velho.state==='configured')velho.flush().catch(()=>{}).then(()=>velho.state!=='closed'&&velho.close());
@@ -38,6 +42,6 @@ function chega(b){const v=new DataView(b);if(v.getUint8(0)!==1)return;const x=v.
 function ritmo(som){const b=Math.min(base,baseAnt);baseAnt=base;base=1e15;semSom=som==null?semSom+1:0;if(b<1e14&&(som!=null||semSom>2)){const r=b+(som??alvo);if(desl===null||Math.abs(r-desl)>400)desl=r;else desl+=(r-desl)*.35}
  const o=atrasos.sort((x,y)=>x-y),n=o.length;postMessage({ritmo:{precisa:n?o[Math.max(0,n-1-(n>40?1:0))]:null,n,mostrou,fila:fila.length}});atrasos=[];mostrou=0}
 onmessage=e=>{const m=e.data;if(m instanceof ArrayBuffer)return chega(m);
- if(m.comprime){aj={taxa:m.taxa,redz:m.redz};comprime(m.comprime)}if(m.ajusta){aj={taxa:m.taxa,redz:m.redz};cams[0].w=0}if(m.para){vez++;ultF?.close();ultF=null;cams.forEach(c=>c.fecha())}if(m.leve!=null)leve=m.leve;if(m.key!=null)cams[m.key].quer=true;
+ if(m.comprime){aj={taxa:m.taxa,redz:m.redz};comprime(m.comprime)}if(m.ajusta){aj={taxa:m.taxa,redz:m.redz};cams[0].w=0}if(m.para){vez++;ultF?.close();ultF=null;cams.forEach(c=>c.fecha())}if(m.nvKey&&trf[m.nvKey]&&!(agora()-trfT[m.nvKey]<700)){trfT[m.nvKey]=agora();trf[m.nvKey].generateKeyFrame?.().catch(e=>postMessage({aviso:e.message}))}if(m.leve!=null)leve=m.leve;if('copia' in m){copia?.close().catch(()=>{});copia=m.copia?m.copia.getWriter():null}if(m.direto!=null)direto=m.direto;if(m.key!=null)cams[m.key].quer=true;
  if(m.tela)gen=m.tela.getWriter();if(m.alvo)alvo=m.alvo;if('som' in m)ritmo(m.som);if(m.total)postMessage({total});
  if(m.limpa){fila.forEach(f=>f.close());fila=[];desl=null;espKey=true;peca=[];atrasos=[];base=baseAnt=1e15;if(dec&&dec.state!=='closed')dec.close();dec=null}};

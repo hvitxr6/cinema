@@ -175,6 +175,30 @@ async function series(req,db,eu){const lista=async()=>(await db.prepare('SELECT 
  const nome=texto(o.nome,60).replace(/\s+/g,' '),temp=Math.trunc(+o.temp)||1,total=Math.trunc(+o.total)||0;if(!nome)return fim('nome');if(total<2||total>40||temp<1||temp>60)return fim('total');
  if((await lista()).some(s=>s.id!==id&&s.nome.toLowerCase()===nome.toLowerCase()&&s.temp===temp))return fim('repetida');if(id)await db.prepare('UPDATE series SET nome=?,temp=?,total=? WHERE id=?').bind(nome,temp,total,id).run();else await db.prepare('INSERT INTO series VALUES (?,?,?,?,?)').bind(sorte(5),nome,temp,total,Date.now()).run();return fim()}
 
+// Transmissao pela Cloudflare (Realtime SFU). CF_APP_SECRET fica so aqui; a pagina nunca ve
+// O limite gratis e de 1.000 GB por mes. Com 900 nao abre mais nenhuma conexao nova
+const NV_TRAVA=900,NV_TUDO=1000,mesN=()=>new Date().toISOString().slice(0,7);
+const gastoN=async db=>(await db.prepare('SELECT coalesce(sum(bytes),0) n FROM nuvem WHERE mes=?').bind(mesN()).first()).n/1e9;
+async function sfu(env,cam,metodo,corpo){const r=await fetch((env.SFU_BASE||'https://rtc.live.cloudflare.com/v1')+'/apps/'+env.CF_APP_ID+'/sessions/'+cam,{method:metodo,headers:{authorization:'Bearer '+env.CF_APP_SECRET,...(corpo?{'content-type':'application/json'}:{})},body:corpo?JSON.stringify(corpo):undefined}),d=await r.json().catch(()=>({})),ruim=d.errorCode||(d.tracks||[]).find(x=>x.errorCode)?.errorCode;if(!r.ok||ruim){console.log('sfu',cam.replace(/^[0-9a-f]{20,}/,'*'),r.status,ruim||'',d.errorDescription||(d.tracks||[]).find(x=>x.errorCode)?.errorDescription||'');throw Object.assign(Error('sfu'),{cod:String(ruim||r.status)})}return d}
+async function nuvem(req,env,db,eu,pub){const ligado=!!(env.CF_APP_ID&&env.CF_APP_SECRET);
+ if(req.method==='GET')return json({ligado,gb:ligado?await gastoN(db):0,trava:NV_TRAVA,tudo:NV_TUDO});if(!ligado)return json({erro:'desligado'});
+ const b=await req.text();if(b.length>60000)return json({erro:'grande'},413);const o=JSON.parse(b),sid=texto(o.sid,80),passe=s=>resumo(env.CF_APP_SECRET+':'+s+':'+eu.id),RID=/^[abc]$/,MID=/^\w{1,16}$/,sdp=String(o.sdp||''),a=Date.now();
+ try{
+  if(o.op==='publica'||o.op==='assiste'){if(await gastoN(db)>=NV_TRAVA)return json({erro:'limite'})}
+  if(o.op==='publica'){if(!pub&&!await pode(db,eu))return json({erro:'permissao'},403);const ts=['a','b','c','s'].map(n=>({location:'local',mid:String(o.mids?.[n]??''),trackName:n}));if(ts.some(x=>!MID.test(x.mid))||!sdp.startsWith('v=0'))return json({erro:'pedido'},400);
+   const s=(await sfu(env,'new','POST')).sessionId,r=await sfu(env,s+'/tracks/new','POST',{sessionDescription:{type:'offer',sdp},tracks:ts});
+   await db.prepare('INSERT OR REPLACE INTO config VALUES (?,?)').bind(o.s60?'nuvem60':'nuvem',JSON.stringify({sid:s,quando:a})).run();return json({sid:s,sdp:r.sessionDescription.sdp})}
+  const p=texto(o.pub,80),vale=async()=>!!p&&(await Promise.all(['nuvem','nuvem60'].map(k=>conf(db,k)))).some(v=>{try{return JSON.parse(v).sid===p}catch{return false}});
+  if(o.op==='assiste'){const rid=RID.test(o.rid)?o.rid:'a';if(!await vale())return json({erro:'sumiu'});
+   const s=(await sfu(env,'new','POST')).sessionId,r=await sfu(env,s+'/tracks/new','POST',{tracks:[{location:'remote',sessionId:p,trackName:rid},{location:'remote',sessionId:p,trackName:'s'}]});
+   await db.prepare('INSERT OR IGNORE INTO nuvem VALUES (?,?,0,?)').bind(s,mesN(),a).run();return json({sid:s,passe:await passe(s),mid:r.tracks.find(x=>x.trackName===rid).mid,sdp:r.sessionDescription.sdp})}
+  // daqui para baixo, so quem abriu a conexao mexe nela
+  if(!/^\w{10,80}$/.test(sid)||o.passe!==await passe(sid))return json({erro:'passe'},403);
+  if(o.op==='responde'){if(!sdp.startsWith('v=0'))return json({erro:'pedido'},400);await sfu(env,sid+'/renegotiate','PUT',{sessionDescription:{type:'answer',sdp}});return json({ok:true})}
+  // nunca diminui, e nao aceita mais do que daria para receber desde que a conexao abriu (40 Mbps)
+  if(o.op==='gasto'){const n=Math.trunc(+o.bytes)||0;if(n>0)await db.prepare('UPDATE nuvem SET bytes=max(bytes,min(?1,(?2-quando+30000)*5000)) WHERE sid=?3').bind(n,a,sid).run();return json({ok:true})}
+  return json({erro:'op'},400)}catch(e){if(e.message==='sfu')return json({erro:'cloudflare '+e.cod});throw e}}
+
 export async function onRequest(ctx){const {request:req,env,params}=ctx,rota=(params.rota||[]).join('/'),m=req.method,db=env.DB;
  try{
   if(rota==='entrar'&&m==='GET')return await entrar(ctx);if(rota==='volta'&&m==='GET')return await volta(ctx);
@@ -188,7 +212,10 @@ export async function onRequest(ctx){const {request:req,env,params}=ctx,rota=(pa
   const eu=await quem(req,db);if(rota==='eu'&&m==='GET'){if(!eu)return json({eu:null});return json({eu:{cod:await codP(eu.id),nome:eu.nome,temFoto:!!eu.foto,dono:eu.id===await conf(db,'dono'),cabine:!!await pode(db,eu),pontos:(await carteira(db,eu.id)).saldo,titulo:(await titulosDe(db,eu.id,eu.id===await conf(db,'dono'))).titulo,boneco:await db.prepare('SELECT b,c FROM bonecos WHERE pessoa=?').bind(eu.id).first()},sala:await conf(db,'sala')})}
   if(eu&&Date.now()-eu.vista>60000)ctx.waitUntil(db.prepare('UPDATE pessoas SET vista=? WHERE id=?').bind(Date.now(),eu.id).run());
   if(rota==='agenda'&&(m==='GET'||m==='POST'))return await agenda(req,db,eu);
+  // so na copia de teste, que tem banco separado: NUVEM_TESTE nao existe no site de verdade
+  if(rota==='nuvem'&&env.NUVEM_TESTE&&req.headers.get('x-teste')===env.NUVEM_TESTE)return await nuvem(req,env,db,{id:'teste'},true);
   if(!eu)return json({erro:'entre primeiro'},401);
+  if(rota==='nuvem'&&(m==='GET'||m==='POST'))return await nuvem(req,env,db,eu);
   if(rota==='foto'&&m==='GET'){if(!eu.foto||!eu.foto.startsWith('https://cdn.discordapp.com/'))return json({erro:'sem foto'},404);const r=await fetch(eu.foto);if(!r.ok||!/^image\//.test(r.headers.get('content-type')||''))return json({erro:'sem foto'},404);return new Response(r.body,{headers:{'content-type':r.headers.get('content-type'),'cache-control':'private, max-age=3600','x-content-type-options':'nosniff'}})}
   if(rota==='boneco'&&m==='POST'){const o=JSON.parse((await req.text()).slice(0,200)),n=x=>Math.min(99,Math.abs(x|0)),c=eu.id===await conf(db,'dono')?n(o.c):n(o.c)%8;/* cor 8 = branco, so do dono */await db.batch([db.prepare('INSERT OR REPLACE INTO bonecos VALUES (?,?,?)').bind(eu.id,n(o.b),c),db.prepare('UPDATE vou SET b=?,c=? WHERE pessoa=?').bind(n(o.b),c,eu.id)]);return json({ok:true})}
   if(rota==='series'&&(m==='GET'||m==='POST'))return await series(req,db,eu);
