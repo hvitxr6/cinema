@@ -30,3 +30,19 @@ const apagaConta=async()=>{await api('conta',{method:'DELETE'});localStorage.rem
 
 // sem menu do botao direito, como no Discord; nos campos de texto continua, para colar. E so aparencia: o que importa e conferido no servidor
 addEventListener('contextmenu',e=>{if(!e.target.closest?.('input,textarea,[contenteditable]'))e.preventDefault()});
+
+// Sons do site: feitos aqui no navegador, nada gravado (o da contagem da Globo e protegido). So tocam depois do primeiro clique, como o navegador exige, e seguem o volume de cada um: volume 0 deixa mudo
+self.som=(()=>{let c=null,ruido=null;const liga=()=>{try{c=c||new (self.AudioContext||self.webkitAudioContext)();if(c.state==='suspended')c.resume().catch(()=>{})}catch{}};addEventListener('pointerdown',liga,true);addEventListener('keydown',liga,true);
+ const vol=()=>{const v=+(localStorage.vol??100);return Number.isFinite(v)?Math.max(0,Math.min(1,v/100)):1},pronto=()=>!!c&&c.state==='running'&&vol()>0;
+ const saida=()=>{const v=c.createGain();v.gain.value=vol()*.9;v.connect(c.destination);return v};
+ const tom=(f,ini,dur,g,tipo='sine',f2)=>{const o=c.createOscillator(),e=c.createGain(),t=c.currentTime+ini;o.type=tipo;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dur);e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(g,t+.006);e.gain.exponentialRampToValueAtTime(.0005,t+dur);o.connect(e).connect(saida());o.start(t);o.stop(t+dur+.03)};
+ const buf=()=>{if(!ruido){ruido=c.createBuffer(1,c.sampleRate,c.sampleRate);const d=ruido.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}return ruido};
+ const chiado=(ini,dur,g,tipo,f1,f2,q=1)=>{const s=c.createBufferSource(),b=c.createBiquadFilter(),e=c.createGain(),t=c.currentTime+ini;s.buffer=buf();b.type=tipo;b.Q.value=q;b.frequency.setValueAtTime(f1,t);if(f2)b.frequency.exponentialRampToValueAtTime(f2,t+dur);e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(g,t+Math.min(.015,dur/4));e.gain.exponentialRampToValueAtTime(.0005,t+dur);s.connect(b).connect(e).connect(saida());s.start(t,Math.random()*.4);s.stop(t+dur+.03)};
+ const faz=f=>(...a)=>{if(!pronto())return false;try{f(...a);return true}catch{return false}};
+ return {ok:pronto,
+  bip:faz(n=>{const f=n<=3?1245:932;tom(f,0,.13,.2,'triangle');tom(f*2,0,.06,.05)}),
+  vai:faz(()=>{for(const f of [1047,1319,1568])tom(f,0,.65,.11,'triangle');tom(2093,.02,.5,.05)}),
+  tique:faz(()=>{chiado(0,.028,.32,'bandpass',3200,0,5);tom(1900,0,.018,.04,'square')}),
+  ganhou:faz(()=>{[523,659,784,1047].forEach((f,i)=>tom(f,i*.085,.32,.12,'triangle'));tom(1568,.34,.5,.07)}),
+  lanca:faz(()=>chiado(0,.66,.16,'bandpass',420,2600,1.4)),
+  splat:faz(()=>{tom(150,0,.28,.5,'sine',48);chiado(0,.32,.42,'lowpass',2800,380,.8);chiado(.07,.2,.18,'bandpass',1100,260,2.5);chiado(.16,.12,.1,'bandpass',700,200,3)})}})();
