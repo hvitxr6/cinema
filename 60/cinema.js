@@ -25,7 +25,7 @@ function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=15;
+const VERSAO=16;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -73,7 +73,7 @@ function cabine(){
  // Primeiro clique pergunta, o segundo faz
  const certeza=(b,faz)=>{const txt=b.textContent;let t;b.onclick=()=>{if(b.classList.contains('certeza')){clearTimeout(t);b.classList.remove('certeza');b.textContent=txt;faz()}else{b.classList.add('certeza');b.textContent='Confirma?';t=setTimeout(()=>{b.classList.remove('certeza');b.textContent=txt},3000)}}};
  const nomesFora=new Map();
- function pinta(){$('qtd').textContent=pessoas.size;const cx=$('gente');cx.replaceChildren();if(!pessoas.size)cx.append(cria('p','','Ninguém ainda. Manda o link para a galera.'));
+ function pinta(){$('qtd').textContent=pessoas.size;setTimeout(()=>X.mudou(),0);const cx=$('gente');cx.replaceChildren();if(!pessoas.size)cx.append(cria('p','','Ninguém ainda. Manda o link para a galera.'));
   for(const [id,p] of pessoas){const g=cria('div','g'),b=cria('button','s','Tirar');b.setAttribute('aria-label','Tirar '+p.n);certeza(b,()=>tira(id));const m=cria('span','nm');m.append(cria('b','',p.n),p.sinal=cria('small',p.cls??'nada',p.txt||'chegou agora'));if(p.f){const x=cria('button','s','Tirar foto');x.onclick=()=>{p.f='';manda({t:'foto',k:p.k,f:''});pinta()};g.append(figura(p),m,x,b)}else g.append(figura(p),m,b);cx.append(g)}
   for(const [cid,p] of nomesFora){const g=cria('div','g saiu'),b=cria('button','s','Deixar voltar');b.onclick=()=>{fora.delete(cid);nomesFora.delete(cid);pinta()};const m=cria('span','nm');m.append(cria('b','',p.n),cria('small','nada','tirado da sala'));g.append(figura(p),m,b);cx.append(g)}}
  function fala(m){escreve($('msgsD'),m);manda({t:'msg',...m})}
