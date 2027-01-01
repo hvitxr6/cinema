@@ -4,9 +4,9 @@ const AGENDA={dono:false,logado:false,v:''};
 const ERRO_A={permissao:'Só o dono mexe na agenda.',titulo:'Falta o nome.',dia:'Esse dia já passou.',sumiu:'Essa sessão não está mais na agenda.',cheia:'A agenda está cheia. Apaga alguma antes.',grande:'Grande demais.'};
 if(!NA_CABINE){const q=i=>document.getElementById(i),B=(x,c,f)=>{const b=document.createElement('button');b.className=c;b.textContent=x;b.type='button';b.onclick=f;return b};let indo=false,ed=null,tApaga;
  const mudou=()=>{pintaProg();document.dispatchEvent(new Event('agenda'));pintaVai();tique();tela();if(q('agEd').open)pintaQuais();if(q('sobre').open)pintaSobre()};
- const chegou=d=>{if(d.mesmo)return;Object.assign(AGENDA,{dono:d.dono,logado:d.logado,v:d.v});PROGRAMACAO.splice(0,PROGRAMACAO.length,...d.lista.map(s=>({...s,ms:s.quando,quando:s.quando?new Date(s.quando).toISOString():null})));q('agEdita').hidden=!d.dono;mudou()};
+ let salaS='';const chegou=d=>{if(d.mesmo)return;if(d.s){if(salaS&&salaS!==d.s){sessionStorage.removeItem('sala');location.reload();return}salaS=d.s}Object.assign(AGENDA,{dono:d.dono,logado:d.logado,v:d.v});PROGRAMACAO.splice(0,PROGRAMACAO.length,...d.lista.map(s=>({...s,ms:s.quando,quando:s.quando?new Date(s.quando).toISOString():null})));q('agEdita').hidden=!d.dono;mudou()};
  const manda=async o=>{if(indo)return 'indo';indo=true;try{const d=await api('agenda',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o)});chegou(d);return d.erro||''}catch{return 'falhou'}finally{indo=false}};
- const olha=async()=>{if(document.hidden||q('saguao').hidden||indo)return;try{chegou(await api('agenda?v='+AGENDA.v))}catch{}};
+ const olha=async()=>{if(document.hidden||!q('tela').hidden||!q('depois').hidden||indo)return;try{chegou(await api('agenda?v='+AGENDA.v))}catch{}};
  const prox=()=>programa().find(p=>p.d),meu=()=>{try{const {b,c}=limpaPessoa(JSON.parse(localStorage.eu));return {b,c}}catch{const n=[...(CONTA.eu?.nome||'x')].reduce((a,x)=>a+x.charCodeAt(0),0);return {b:n%BASE,c:n%CORES.length}}};
  const vou=async(p,botao)=>{botao.disabled=true;q('vaiE').textContent='';const e=await manda({op:'vou',id:p.id,vou:!p.eu,...meu()});if(e){q('vaiE').textContent=ERRO_A[e]||'Não deu agora. Tenta de novo.';botao.disabled=false}};
  // tela apagada: o flyer da proxima sessao, bem escuro; sem flyer, so a tela

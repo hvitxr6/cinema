@@ -25,7 +25,7 @@ function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=36;
+const VERSAO=37;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -65,14 +65,16 @@ function cabine(){
  const X=extrasDono({manda,pessoas,fala:m=>fala(m)}),J=jogosDono({manda,mudou:()=>estado(),vendo:()=>!!filme&&!pausado&&!contando(),nome:()=>eu.n});let volta=0,alvo=0;const contando=()=>alvo>Date.now();
  // Avisa o site o que esta passando, para o programinha do Discord (so com login)
  let iniF=0,tAg=0;const avisaAgora=()=>{if(!CONTA.eu)return;clearTimeout(tAg);tAg=setTimeout(()=>api('agora',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({filme:!!filme,jg:J.on(),nome:$('nome').value.trim(),pausado:pausado||contando(),turma:pessoas.size,ini:iniF})}).catch(()=>{}),700)};setInterval(()=>{if(filme)avisaAgora()},40000);
- const estado=para=>{if(!para)avisaAgora();manda({t:'estado',com:contando()?alvo-Date.now():0,resta:pausado&&volta?Math.max(0,volta-Date.now()):null,v:VERSAO,nome:$('nome').value.trim(),filme:!!filme,jg:J.on(),pausado,gente:lista(),ocup:ocupados()},para)};
+ const estado=para=>{self.hudC={filme:!!filme,pausado,ini:iniF,conta:alvo};if(!para)avisaAgora();manda({t:'estado',com:contando()?alvo-Date.now():0,resta:pausado&&volta?Math.max(0,volta-Date.now()):null,v:VERSAO,nome:$('nome').value.trim(),filme:!!filme,jg:J.on(),pausado,gente:lista(),ocup:ocupados()},para)};
  $('copiar').onclick=async()=>{await navigator.clipboard.writeText($('link').value);$('copiar').textContent='Copiado';setTimeout(()=>$('copiar').textContent='Copiar',1500)};
  $('tema').onchange=()=>{localStorage.tema=$('tema').value;link();meu();for(const p of pessoas.values())p.b=daVez(p.b,$('tema').value);pinta();estado()};
  $('nome').value=localStorage.nome||'';$('nome').onchange=()=>{localStorage.nome=$('nome').value;estado()};
  if(!REDUZ[localStorage.q])localStorage.q='3500';$('q').value=localStorage.q;$('q').onchange=async()=>{localStorage.q=$('q').value;await vdo?.updatePublisherMedia({videoBitrate:$('q').value+'kbps'});for(const pc of pcs)if(pc.connectionState!=='closed')await firme(pc)};
  // Primeiro clique pergunta, o segundo faz
  const certeza=(b,faz)=>{const txt=b.textContent;let t;b.onclick=()=>{if(b.classList.contains('certeza')){clearTimeout(t);b.classList.remove('certeza');b.textContent=txt;faz()}else{b.classList.add('certeza');b.textContent='Confirma?';t=setTimeout(()=>{b.classList.remove('certeza');b.textContent=txt},3000)}}};
- const nomesFora=new Map();
+ const nomesFora=new Map(),banC=new Set();
+ // banido no painel de membros: sai da sala na hora
+ self.baniuC=l=>{for(const k of l)banC.add(k);for(const [id,p] of [...pessoas])if(p.ac&&banC.has(p.ac))tira(id)};
  function pinta(){$('qtd').textContent=pessoas.size;setTimeout(()=>X.mudou(),0);const cx=$('gente');cx.replaceChildren();if(!pessoas.size)cx.append(cria('p','','Ninguém ainda. Manda o link para a galera.'));
   for(const [id,p] of pessoas){const g=cria('div','g'),b=cria('button','s','Tirar');b.setAttribute('aria-label','Tirar '+p.n);certeza(b,()=>tira(id));const m=cria('span','nm');m.append(cria('b','',p.n),p.sinal=cria('small',p.cls??'nada',p.txt||'chegou agora'));if(p.f){const x=cria('button','s','Tirar foto');x.onclick=()=>{p.f='';manda({t:'foto',k:p.k,f:''});pinta()};g.append(figura(p),m,x,b)}else g.append(figura(p),m,b);cx.append(g)}
   for(const [cid,p] of nomesFora){const g=cria('div','g saiu'),b=cria('button','s','Deixar voltar');b.onclick=()=>{fora.delete(cid);nomesFora.delete(cid);pinta()};const m=cria('span','nm');m.append(cria('b','',p.n),cria('small','nada','tirado da sala'));g.append(figura(p),m,b);cx.append(g)}}
@@ -82,7 +84,7 @@ function cabine(){
  function sai(id,como=' saiu'){const p=pessoas.get(id);if(!p)return;pessoas.delete(id);ritmo.delete(id);pinta();fala({aviso:p.n+como});estado()}
  function chegou(id,d){const agora=Date.now();
   if(d.t==='oi'){const cid=String(d.cid||'').slice(0,40);if(fora.has(cid)){manda({t:'fora'},id);setTimeout(()=>pcDe(id)?.close(),400);return}
-   if(pessoas.has(id))return estado(id);const p={...limpaPessoa(d.p),cid};p.b=daVez(p.b,$('tema').value);for(const [i,x] of pessoas)if(x.cid===cid)pessoas.delete(i);if(!p.f&&p.b>=BASE&&ocupados().includes(p.b)){estado(id);return manda({t:'ocupado',b:p.b},id)}p.k=++conta;
+   if(pessoas.has(id))return estado(id);const p={...limpaPessoa(d.p),cid,ac:String(d.ac||'').slice(0,16)};if(p.ac&&banC.has(p.ac)){manda({t:'fora'},id);setTimeout(()=>pcDe(id)?.close(),400);return}p.b=daVez(p.b,$('tema').value);for(const [i,x] of pessoas)if(x.cid===cid)pessoas.delete(i);if(!p.f&&p.b>=BASE&&ocupados().includes(p.b)){estado(id);return manda({t:'ocupado',b:p.b},id)}p.k=++conta;
    const nomes=new Set([eu.n,...[...pessoas.values()].map(x=>x.n)]);if(nomes.has(p.n)){let k=2;while(nomes.has(p.n.slice(0,10)+' '+k))k++;p.n=p.n.slice(0,10)+' '+k}
    pessoas.set(id,p);const pc=pcDe(id);if(pc){pc.entrou=true;firme(pc)}for(const x of pessoas.values())if(x!==p)foto(x,id);foto(p);pinta();fala({aviso:p.n+' entrou'});manda({t:'dentro',k:p.k},id);X.entrou(id);return estado()}
   const p=pessoas.get(id);if(!p)return;const r=ritmo.get(id)||{m:[],p:0};ritmo.set(id,r);
@@ -109,8 +111,8 @@ function cabine(){
  const libera=()=>passe??=new Promise(ok=>{$('comecar').disabled=true;const sim=()=>{$('comecar').disabled=!navigator.mediaDevices?.getDisplayMedia;if($('comecar').disabled)aviso('Este aparelho não consegue transmitir. Abre a cabine num computador, no Chrome ou no Edge.');ok(true)};
   document.addEventListener('semapi',sim,{once:true});document.addEventListener('semlogin',()=>$('entraC').hidden=false,{once:true});
   const tenta=async assume=>{let r;try{r=await avisaCab({op:'abre',assume})}catch(e){aviso(e.message==='403'?'A cabine é só para quem o dono liberou. Fala com ele no Discord.':'Não deu para abrir a cabine. Atualiza a página.');return}
-   document.body.classList.toggle('simples',r.papel!=='dono');if(!r.ok){aviso(r.quem+' está com a cabine aberta. Só uma funciona por vez.');if(r.papel==='dono'){const b=cria('button','s','Assumir a cabine');b.onclick=()=>{aviso();tenta(true)};$('aviso').append(' ',b)}else{const b=cria('button','s','Tentar de novo');b.onclick=()=>{aviso();tenta()};$('aviso').append(' ',b)}return}
-   batida=setInterval(async()=>{try{const r=await avisaCab({op:'vive'});if(!r.ok)fecha((r.quem||'Outra aba')+' assumiu a cabine. Pode fechar esta.')}catch(e){if(e.message==='403')fecha('O dono tirou a sua permissão da cabine.')}},25000);addEventListener('pagehide',()=>navigator.sendBeacon('/api/cabine',JSON.stringify({id:minha,s60:false,op:'sai'})));sim()};
+   if(r.troca){sessionStorage.removeItem('sala');localStorage.removeItem('sala');location.reload();return}document.body.classList.toggle('simples',r.papel!=='dono');if(!r.ok){aviso(r.quem+' está com a cabine aberta. Só uma funciona por vez.');if(r.papel==='dono'){const b=cria('button','s','Assumir a cabine');b.onclick=()=>{aviso();tenta(true)};$('aviso').append(' ',b)}else{const b=cria('button','s','Tentar de novo');b.onclick=()=>{aviso();tenta()};$('aviso').append(' ',b)}return}
+   batida=setInterval(async()=>{try{const r=await avisaCab({op:'vive'});if(r.fora)self.baniuC(r.fora);if(!r.ok)fecha((r.quem||'Outra aba')+' assumiu a cabine. Pode fechar esta.')}catch(e){if(e.message==='403')fecha('O dono tirou a sua permissão da cabine.')}},25000);addEventListener('pagehide',()=>navigator.sendBeacon('/api/cabine',JSON.stringify({id:minha,s60:false,op:'sai'})));sim()};
   if(CONTA.eu)tenta();else document.addEventListener('conta',()=>tenta(),{once:true})});
  async function abre(){if(!await libera())return;
   const c=document.createElement('canvas');c.width=1280;c.height=720;const x=c.getContext('2d');setInterval(()=>{if(!filme)x.fillRect(0,0,1280,720)},500);
@@ -177,7 +179,7 @@ function plateia(){
  const pedir=async()=>{if(!vdo||expulso)return;try{vdo.stopViewing(ID)}catch{}try{await vdo.view(ID,{audio:true,video:true})}catch{}};
  async function recebidos(){let n=0;for(const pc of pcs)if(pc.connectionState==='connected')(await pc.getStats()).forEach(r=>{if(r.type==='inbound-rtp'&&r.kind==='video')n=r.framesDecoded||0});return n}
  const vivo=()=>[...pcs].some(p=>['new','connected','connecting','disconnected'].includes(p.connectionState));
- const oi=()=>{if(dentro&&!expulso)manda({t:'oi',p:eu,cid})};
+ const oi=()=>{if(dentro&&!expulso)manda({t:'oi',p:eu,cid,ac:CONTA.eu?.cod})};
  // Saguao: a tela acende quando tem filme passando
  // Entrou com o Discord: nome e foto ja vem prontos, mas a pessoa pode trocar
  const fotoD=async()=>{try{await corta(await(await fetch('/api/foto')).blob())}catch{}};$('fotoD').onclick=fotoD;

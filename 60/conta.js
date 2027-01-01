@@ -1,7 +1,7 @@
 // Conta pelo Discord. Sem servidor (ou no endereco antigo) tudo continua funcionando como antes.
 const CONTA={eu:null,pronta:false},temHash=location.hash.length>12;
 async function api(c,o={}){const r=await fetch('/api/'+c,{credentials:'same-origin',...o});if(!r.ok)throw Error(r.status);return r.json()}
-const AVISO_L={ok:'',cancelou:'Você não terminou de entrar. É só tentar de novo.',fora:'Essa conta não está no nosso servidor do Discord. Entra nele primeiro, ou usa outra conta.',dono:'Essa chave não vale para esta conta.',secret:'O Discord recusou a senha do aplicativo. Quem cuida do site precisa trocar o secret na Cloudflare.',erro:'Não deu para entrar agora. Tenta de novo daqui a pouco.'};
+const AVISO_L={ok:'',banido:'O dono do cinema bloqueou a sua entrada.',cancelou:'Você não terminou de entrar. É só tentar de novo.',fora:'Essa conta não está no nosso servidor do Discord. Entra nele primeiro, ou usa outra conta.',dono:'Essa chave não vale para esta conta.',secret:'O Discord recusou a senha do aplicativo. Quem cuida do site precisa trocar o secret na Cloudflare.',erro:'Não deu para entrar agora. Tenta de novo daqui a pouco.'};
 async function abreConta(){let d;try{d=await api('eu')}catch{document.dispatchEvent(new Event('semapi'));return}
  const q=new URLSearchParams(location.search),m=q.get('login');if(m){q.delete('login');history.replaceState(null,'',location.pathname+(q.size?'?'+q:'')+location.hash)}
  CONTA.pronta=true;CONTA.eu=d.eu;const cx=document.getElementById('conta');if(cx){cx.hidden=false;pintaConta(m)}
@@ -21,6 +21,6 @@ function pintaConta(m){const cx=document.getElementById('conta'),e=(t,c,x)=>{con
  // o mesmo bonequinho do perfil; trocou, muda aqui na hora
  const s=[...c.nome].reduce((a,x)=>a+x.charCodeAt(0),0),cara=x=>{const f=figura(limpaPessoa({n:c.nome,b:x.b,c:x.c,f:''}));b.querySelector('.i')?.remove();b.prepend(f)};cara(c.boneco||{b:s%12,c:s%8});document.addEventListener('boneco',()=>{try{cara(JSON.parse(localStorage.eu))}catch{}});
  const p=e('span','euP');p.append(e('b','',String(c.pontos||0)),e('small','',c.pontos===1?'ponto':'pontos'));b.append(n,p);b.onclick=()=>self.abrePerfil?.();cx.classList.add('dentro');cx.append(b);
- if(c.cabine){const k=e('a','cabA','Abrir a cabine');k.href=location.pathname+'cabine';cx.append(k)}}
+ if(c.cabine){const k=e('a','cabA','Abrir a cabine'),w=e('div','cabL');k.href=location.pathname+'cabine';w.append(k);if(c.dono){const m=e('button','','Membros');m.type='button';m.onclick=()=>self.abreMembros();w.append(m)}cx.append(w)}}
 const saiConta=async()=>{await junta();await api('sair',{method:'POST'});localStorage.removeItem('ingressos');sessionStorage.removeItem('sala');location.href=location.pathname};
 const apagaConta=async()=>{await api('conta',{method:'DELETE'});localStorage.removeItem('ingressos');sessionStorage.removeItem('sala');location.href=location.pathname};
