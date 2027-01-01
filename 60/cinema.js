@@ -25,7 +25,7 @@ function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=30;
+const VERSAO=31;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -41,7 +41,7 @@ if(dono)cabine();else if(sala.length<12){$('saguao').hidden=false;document.body.
 
 function cabine(){
  for(const [k,t] of Object.entries(TEMAS))$('tema').append(new Option(t.nome,k));$('tema').value=localStorage.tema??TEMA_ATUAL;
- $('espera').hidden=true;$('saguao').remove();$('lobby').remove();$('dono').hidden=false;
+ $('espera').hidden=true;$('roleta').hidden=true;document.body.append($('roleta'));$('saguao').remove();$('lobby').remove();$('dono').hidden=false;
  // logado, o link da galera e so o endereco; sem login, precisa do codigo
  const link=()=>{const x=$('tema').value===TEMA_ATUAL?'':'?tema='+($('tema').value||'nenhum');$('link').value=RAIZ+x+(CONTA.eu?'':'#'+sala)};link();document.addEventListener('conta',link);document.addEventListener('semconta',()=>$('entraC').hidden=false);
  // com filme passando abre em outra aba, para nao derrubar a sessao
@@ -167,7 +167,7 @@ function plateia(){
  $('minhaFoto').onclick=()=>$('arq').click();$('semFoto').onclick=()=>{eu.f='';prova()};
  // Corta no meio, reduz para 112 px e refaz a imagem (isso tambem apaga local e outros dados da foto)
  $('arq').onchange=()=>{const a=$('arq').files[0];$('arq').value='';if(a)corta(a)};const corta=async a=>{try{const i=await createImageBitmap(a),l=Math.min(i.width,i.height),c=document.createElement('canvas');c.width=c.height=112;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.fillStyle='#fff';x.fillRect(0,0,112,112);x.drawImage(i,(i.width-l)/2,(i.height-l)/2,l,l,0,0,112,112);let f='';for(const q of [.82,.7,.55,.4]){f=c.toDataURL('image/jpeg',q);if(fotoOk(f))break}if(!fotoOk(f))throw 0;eu.f=f;prova()}catch{$('texto').textContent='Não consegui abrir essa imagem. Tenta outra, em JPG ou PNG.'}};
- document.addEventListener('boneco',()=>{if(dentro)return;try{const x=limpaPessoa(JSON.parse(localStorage.eu));eu={...eu,b:x.b,c:x.c,n:eu.n&&eu.n!=='Sem nome'?eu.n:x.n};if(!$('apelido').value)$('apelido').value=eu.n;if(!noSaguao)prova()}catch{}});$('apelido').oninput=prova;$('apelido').onkeydown=e=>{if(e.key==='Enter')$('entrar').click()};prova();
+ document.addEventListener('boneco',()=>{if(dentro)return;try{const x=limpaPessoa(JSON.parse(localStorage.eu));eu={...eu,b:x.b,c:x.c,n:eu.n&&eu.n!=='Sem nome'?eu.n:x.n};if(!$('apelido').value)$('apelido').value=eu.n;if(!noSaguao)prova()}catch{}});setInterval(async()=>{if(noSaguao&&!dentro&&!window.ocupado&&!document.hidden&&!document.querySelector('dialog[open]')&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){const n=await versaoNova();if(n)renova(n)}},60000);$('apelido').oninput=prova;$('apelido').onkeydown=e=>{if(e.key==='Enter')$('entrar').click()};prova();
  const manda=d=>{try{vdo?.sendData({cinema:1,...d})}catch{}};
  function volume(){const x=+$('vol').value;$('volt').textContent=x+'%';localStorage.vol=x;const s=v.srcObject;if(x>100&&s?.getAudioTracks().length){if(!fonte){ac=ac||new AudioContext();ac.resume();fonte=ac.createMediaStreamSource(new MediaStream(s.getAudioTracks()));ganho=ac.createGain();const c=ac.createDynamicsCompressor();c.threshold.value=-6;c.ratio.value=12;fonte.connect(ganho).connect(c).connect(ac.destination)}ganho.gain.value=x/100;v.muted=true}
   else{if(fonte){fonte.disconnect();fonte=null}v.muted=false;v.volume=Math.min(1,x/100)}}
