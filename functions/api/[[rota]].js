@@ -17,7 +17,7 @@ export async function quem(req,db){const t=cookie(req,'__Host-gato');if(!/^[0-9a
 const TEM=/^[a-z]{2,12}$/;
 export function limpa(t){if(!t||typeof t!=='object')return null;const id=texto(t.id,24);if(!/^[\w]{3,24}$/.test(id))return null;
  const p=x=>({n:texto(x?.n,12)||'Sem nome',b:Math.min(99,Math.abs(x?.b|0)),c:Math.min(99,Math.abs(x?.c|0))}),n=(v,m)=>Math.max(0,Math.min(m,Math.round((+v||0)*100)/100));
- return {id,titulo:texto(t.titulo,80)||'Cinema',data:/^\d\d\/\d\d\/\d{4}$/.test(t.data)?t.data:'',hora:/^\d\dh\d\d$/.test(t.hora)?t.hora:'',lugar:t.lugar==='Cabine'?'Cabine':Math.max(1,Math.min(999,t.lugar|0)),turma:Math.max(1,Math.min(99,t.turma|0)),gente:(Array.isArray(t.gente)?t.gente:[]).slice(0,10).map(p),tema:TEM.test(t.tema)?t.tema:'padrao',carimbos:(Array.isArray(t.carimbos)?t.carimbos:[t.carimbo,t.carimbo2]).filter(c=>typeof c==='string'&&TEM.test(c)).slice(0,4),nota:n(t.nota,5),media:n(t.media,5),txt:texto(t.txt,140),ouro:/^[0-9a-f]{24}$/.test(t.ouro)?t.ouro:'',usado:texto(t.usado,40),num:Math.max(1,Math.min(9999,t.num|0)),p:p(t.p)}}
+ return {id,titulo:texto(t.titulo,80)||'Cinema',data:/^\d\d\/\d\d\/\d{4}$/.test(t.data)?t.data:'',hora:/^\d\dh\d\d$/.test(t.hora)?t.hora:'',lugar:t.lugar==='Cabine'?'Cabine':Math.max(1,Math.min(999,t.lugar|0)),turma:Math.max(1,Math.min(99,t.turma|0)),gente:(Array.isArray(t.gente)?t.gente:[]).slice(0,10).map(p),tema:TEM.test(t.tema)?t.tema:'padrao',carimbos:(Array.isArray(t.carimbos)?t.carimbos:[t.carimbo,t.carimbo2]).filter(c=>typeof c==='string'&&TEM.test(c)).slice(0,4),nota:n(t.nota,5),media:n(t.media,5),txt:texto(t.txt,140),ouro:/^[0-9a-f]{24}$/.test(t.ouro)?t.ouro:'',usado:texto(t.usado,40),min:Math.max(0,Math.min(900,Math.round(+t.min)||0)),num:Math.max(1,Math.min(9999,t.num|0)),p:p(t.p)}}
 
 async function entrar({request,env}){const u=new URL(request.url),st=sorte(24),chave=texto(u.searchParams.get('chave'),64).replace(/[^0-9a-f]/g,'');
  const q=new URLSearchParams({client_id:APP,response_type:'code',redirect_uri:SITE+'/api/volta',scope:'identify guilds.members.read'+(chave?' guilds':''),state:st,prompt:chave?'consent':'none'});
@@ -79,11 +79,19 @@ async function roletas(req,db,eu){const dono=eu.id===await conf(db,'dono');
   if(q.meta.changes){if(gasta==='gira')await anota(d.giro.ganhou);return estado()}const p=await db.prepare(`SELECT ${c} n FROM passes WHERE pessoa=?`).bind(eu.id).first();if(!p?.n)return estado('permissao')}
  return estado('ocupada')}
 
+// Perfil: so para quem esta logado. O id do Discord nunca sai daqui, vai um codigo no lugar
+const codP=async id=>(await resumo('perfil-'+id)).slice(0,16),emMin=d=>{const m=String(d||'').match(/^(?:(\d+)\s*h)?\s*(\d+)?/);return m?(+m[1]||0)*60+(+m[2]||0):0};
+async function perfil(db,eu,c){const {results:ps}=await db.prepare('SELECT p.id,p.nome,b.b,b.c FROM pessoas p LEFT JOIN bonecos b ON b.pessoa=p.id ORDER BY p.nome LIMIT 300').all(),cara=p=>{const n=[...p.nome].reduce((a,x)=>a+x.charCodeAt(0),0);return {b:p.b??n%12,c:p.c??n%8}},todos=await Promise.all(ps.map(async p=>({...p,cod:await codP(p.id)}))),a=c?todos.find(p=>p.cod===c):todos.find(p=>p.id===eu.id);if(!a)return json({erro:'nao achei'},404);
+ const [i,g]=await db.batch([db.prepare('SELECT dados FROM ingressos WHERE pessoa=? ORDER BY mudou LIMIT 1000').bind(a.id),db.prepare("SELECT titulo,quando,dura FROM agenda WHERE dura<>'' AND quando IS NOT NULL")]),dia=q=>new Date(q-108e5).toISOString().slice(0,10).split('-').reverse().join('/');
+ const l=i.results.map(r=>{const t=JSON.parse(r.dados),s=t.min?0:g.results.find(s=>dia(s.quando)===t.data&&t.titulo.toLowerCase().startsWith(s.titulo.toLowerCase()));return {titulo:t.titulo,data:t.data,hora:t.hora,nota:t.nota,tema:t.tema,carimbos:t.carimbos,min:t.min||(s?emMin(s.dura):0),p:{n:t.p.n,b:t.p.b,c:t.p.c}}});
+ return json({id:a.cod,nome:a.nome,boneco:cara(a),eu:a.id===eu.id,ingressos:l,turma:todos.map(p=>({id:p.cod,nome:p.nome,...cara(p),eu:p.id===eu.id}))})}
+
 // Agenda: todo mundo le; quem e do servidor confirma presenca; so o dono edita
 const CORES_A=['#F0C56E','#E8A15B','#7FB4E0','#E58A8F','#9CCB9A'];
 async function agenda(req,db,eu){const dono=!!eu&&eu.id===await conf(db,'dono'),fica=Date.now()-144e5;
  const estado=async(erro='',sabe='')=>{const [a,b]=await db.batch([db.prepare('SELECT id,titulo,info,dura,quando,cor,sinopse,generos,flyer FROM agenda WHERE quando IS NULL OR quando>? ORDER BY quando IS NULL,quando,criada LIMIT 60').bind(fica),db.prepare('SELECT v.sessao,v.pessoa,v.b,v.c,p.nome FROM vou v JOIN pessoas p ON p.id=v.pessoa ORDER BY v.quando LIMIT 2000')]);
-  const d={lista:a.results.map(s=>{const g=eu?b.results.filter(v=>v.sessao===s.id):[];return {...s,vao:g.map(v=>({n:v.nome,b:v.b,c:v.c,...(v.pessoa===eu.id?{eu:1}:{})})),eu:!!eu&&g.some(v=>v.pessoa===eu.id)}}),dono,logado:!!eu},v=(await resumo(JSON.stringify(d))).slice(0,16);return v===sabe&&!erro?json({mesmo:true,v}):json({...d,v,erro})};
+  const cod=new Map(eu?await Promise.all([...new Set(b.results.map(v=>v.pessoa))].map(async p=>[p,await codP(p)])):[]);
+  const d={lista:a.results.map(s=>{const g=eu?b.results.filter(v=>v.sessao===s.id):[];return {...s,vao:g.map(v=>({n:v.nome,b:v.b,c:v.c,p:cod.get(v.pessoa),...(v.pessoa===eu.id?{eu:1}:{})})),eu:!!eu&&g.some(v=>v.pessoa===eu.id)}}),dono,logado:!!eu},v=(await resumo(JSON.stringify(d))).slice(0,16);return v===sabe&&!erro?json({mesmo:true,v}):json({...d,v,erro})};
  if(req.method==='GET')return estado('',new URL(req.url).searchParams.get('v'));if(!eu)return json({erro:'entre primeiro'},401);
  const t=await req.text();if(t.length>900000)return estado('grande');const o=JSON.parse(t),id=texto(o.id,24),n=x=>Math.min(99,Math.abs(x|0));
  if(o.op==='vou'){if(!o.vou)await db.prepare('DELETE FROM vou WHERE sessao=? AND pessoa=?').bind(id,eu.id).run();else{const r=await db.prepare('INSERT INTO vou SELECT id,?,?,?,? FROM agenda WHERE id=? AND quando>? ON CONFLICT(sessao,pessoa) DO UPDATE SET b=excluded.b,c=excluded.c').bind(eu.id,n(o.b),n(o.c),Date.now(),id,fica).run();if(!r.meta.changes)return estado('sumiu')}return estado()}
@@ -131,6 +139,7 @@ export async function onRequest(ctx){const {request:req,env,params}=ctx,rota=(pa
   if(rota==='foto'&&m==='GET'){if(!eu.foto||!eu.foto.startsWith('https://cdn.discordapp.com/'))return json({erro:'sem foto'},404);const r=await fetch(eu.foto);if(!r.ok||!/^image\//.test(r.headers.get('content-type')||''))return json({erro:'sem foto'},404);return new Response(r.body,{headers:{'content-type':r.headers.get('content-type'),'cache-control':'private, max-age=3600','x-content-type-options':'nosniff'}})}
   if(rota==='boneco'&&m==='POST'){const o=JSON.parse((await req.text()).slice(0,200)),n=x=>Math.min(99,Math.abs(x|0));await db.batch([db.prepare('INSERT OR REPLACE INTO bonecos VALUES (?,?,?)').bind(eu.id,n(o.b),n(o.c)),db.prepare('UPDATE vou SET b=?,c=? WHERE pessoa=?').bind(n(o.b),n(o.c),eu.id)]);return json({ok:true})}
   if(rota==='series'&&(m==='GET'||m==='POST'))return await series(req,db,eu);
+  if((rota==='perfil'||rota.startsWith('perfil/'))&&m==='GET')return await perfil(db,eu,rota.slice(7));
   if(rota==='hall'&&m==='GET')return await hall(db);
   if(rota==='ingressos'&&(m==='GET'||m==='PUT'))return await ingressos(req,db,eu);
   if(rota==='cabine'&&m==='POST')return await cabine(req,db,eu);

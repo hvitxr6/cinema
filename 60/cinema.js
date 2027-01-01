@@ -25,7 +25,7 @@ function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=32;
+const VERSAO=33;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -35,7 +35,11 @@ const TZ='America/Sao_Paulo',fmt=(o,d)=>new Intl.DateTimeFormat('pt-BR',{timeZon
 const quandoE=d=>{const k=x=>fmt({year:'numeric',month:'2-digit',day:'2-digit'},x),h=fmt({hour:'2-digit',minute:'2-digit'},d).replace(':','h').replace(/h00$/,'h'),dia=k(d)===k(new Date())?'Hoje':k(d)===k(new Date(Date.now()+864e5))?'Amanhã':fmt({weekday:'short'},d).replace('.','').replace(/^./,c=>c.toUpperCase());return {dia,h,data:fmt({day:'2-digit',month:'2-digit'},d)}};
 // some da lista quatro horas depois de comecar
 const programa=()=>PROGRAMACAO.map(p=>({...p,d:p.quando?new Date(p.quando):null})).filter(p=>!p.d||p.d.getTime()+144e5>Date.now()).sort((a,b)=>(a.d||9e15)-(b.d||9e15));
-function pintaProg(){const l=$('progL');l.replaceChildren();for(const p of programa()){const li=cria('li'),t=cria('time'),d=cria('div');li.style.setProperty('--c',p.cor);if(p.d){const q=quandoE(p.d);t.dateTime=p.quando;t.append(q.dia,cria('span','',q.data),cria('span','',q.h))}else t.append('Em breve');d.append(cria('b','',p.titulo),cria('span','',p.info+(p.dura?', '+p.dura:'')));self.extraProg?.(p,d);li.append(t,d);l.append(li)}}
+function pintaProg(){const l=$('progL');l.replaceChildren();for(const p of programa()){const li=cria('li'),b=cria('button','pc'),im=cria('span','pcI'),t=cria('time'),d=cria('span','pcD'),r=cria('span','pcR'),e=typeof epsDe==='function'&&epsDe(p.titulo+', '+p.info);b.type='button';b.style.setProperty('--c',p.cor);b.setAttribute('aria-haspopup','dialog');if(p.id)b.onclick=()=>self.abreSobre?.(p.id);
+ // com flyer, o rosto do filme; sem flyer, a arte do ingresso daquele tema
+ if(p.flyer)im.style.backgroundImage=`url("${encodeURI(p.flyer)}")`;else{const k=INGRESSOS[temaDe(p.titulo)];im.classList.add('arte');im.innerHTML=unico(`<svg viewBox="340 20 314 330" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${k.arte}</svg>`);b.style.setProperty('--f',k.f)}
+ if(p.d){const q=quandoE(p.d);t.dateTime=p.quando;t.append(q.dia,cria('span','',q.data));r.append(cria('b','pcH',q.h))}else t.append('Em breve');
+ const tipo=e?'Ep. '+e.eps.join(' e '):p.info.split(/[,:]/)[0].trim();r.prepend(...[tipo&&cria('b','',tipo),p.dura&&cria('span','',p.dura)].filter(Boolean));d.append(cria('strong','',p.titulo),r);self.extraProg?.(p,d);b.append(im,t,d);li.append(b);l.append(li)}}
 
 if(dono)cabine();else if(sala.length<12){$('saguao').hidden=false;document.body.classList.add('nosaguao');pintaProg();$('tLinha').textContent='Sessão só para o nosso servidor';$('tDetalhe').textContent='Entra com o Discord para sentar no sofá.';const x=cria('div');x.innerHTML=unico($('tpip').innerHTML);$('fila').append(x.firstElementChild)}else plateia();
 

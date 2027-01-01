@@ -13,12 +13,12 @@ if(!NA_CABINE){const q=i=>document.getElementById(i),B=(x,c,f)=>{const b=documen
  let naTela='';const tela=()=>{const f=prox()?.flyer||'';if(f===naTela)return;naTela=f;q('telao').classList.toggle('comF',!!f);if(f)q('tFundo').firstElementChild.style.backgroundImage=`url("${encodeURI(f)}")`};
  // embaixo do telao: confirmar e ver quem vai
  function pintaVai(){const p=prox(),cx=q('vai');cx.hidden=!p||!AGENDA.logado||q('telao').dataset.estado!=='espera';if(cx.hidden)return;const b=q('vaiB');b.textContent=p.eu?'Presença confirmada':'Vou nessa';b.className=p.eu?'s':'';b.setAttribute('aria-pressed',!!p.eu);b.title=p.eu?'Clica para desmarcar':'';b.disabled=false;b.onclick=()=>vou(p,b);q('vaiS').hidden=!tem(p);q('vaiS').onclick=()=>sobre(p.id);
-  const g=q('vaiG');g.replaceChildren(...p.vao.slice(0,7).map(x=>{const f=figura({...x,f:''});f.title=x.n;if(x.eu){f.classList.add('meuB');f.onclick=abreB;f.title='Trocar bonequinho'}return f}));q('vaiM').hidden=!p.eu;q('vaiT').textContent=quemVai(p)}
+  const g=q('vaiG');g.replaceChildren(...p.vao.slice(0,7).map(x=>{const f=figura({...x,f:''});f.title=x.n;f.classList.add('meuB');f.onclick=()=>self.abrePerfil?.(x.p);f.title='Ver o perfil de '+x.n;return f}));q('vaiM').hidden=!p.eu;q('vaiT').textContent=quemVai(p)}
  // trocar o bonequinho: vale aqui, no sofa e em outro aparelho com a mesma conta
  let bn={b:0,c:0};const pintaB=()=>{q('bnV').innerHTML=boneco(bn);[...q('bnB').children].forEach((x,i)=>{x.innerHTML=boneco({b:i,c:bn.c});x.classList.toggle('on',i===bn.b);x.setAttribute('aria-pressed',i===bn.b)});[...q('bnC').children].forEach((x,i)=>{x.classList.toggle('on',i===bn.c);x.setAttribute('aria-pressed',i===bn.c)})};
  BONECOS.slice(0,BASE).forEach(([n],i)=>{const b=B('','',()=>{bn.b=i;pintaB()});b.title=n;b.setAttribute('aria-label',n);q('bnB').append(b)});CORES.forEach((c,i)=>{const b=B('','',()=>{bn.c=i;pintaB()});b.style.background=c;b.setAttribute('aria-label','Cor '+(i+1));q('bnC').append(b)});
  const guardaB=x=>{let a={};try{a=JSON.parse(localStorage.eu)||{}}catch{}localStorage.eu=JSON.stringify({...a,n:a.n||CONTA.eu.nome.slice(0,12),b:x.b,c:x.c});document.dispatchEvent(new Event('boneco'))};
- const abreB=()=>{const m=meu();bn={b:m.b%BASE,c:m.c};q('bnE').textContent='';pintaB();q('bon').showModal()};q('vaiM').onclick=abreB;q('bnX').onclick=()=>q('bon').close();q('bon').onclick=e=>{if(e.target===q('bon'))q('bon').close()};
+ const abreB=()=>{const m=meu();bn={b:m.b%BASE,c:m.c};q('bnE').textContent='';pintaB();q('bon').showModal()};q('vaiM').onclick=abreB;self.abreBoneco=abreB;q('bnX').onclick=()=>q('bon').close();q('bon').onclick=e=>{if(e.target===q('bon'))q('bon').close()};
  q('bnS').onclick=async()=>{q('bnS').disabled=true;try{await api('boneco',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(bn)});guardaB(bn);q('bon').close();await olha()}catch{q('bnE').textContent='Não salvou. Tenta de novo.'}q('bnS').disabled=false};
  document.addEventListener('conta',()=>{const x=CONTA.eu.boneco;if(x&&!localStorage.eu)setTimeout(()=>guardaB(x),0)});
  const quemVai=p=>{const n=p.vao.length,nomes=p.vao.slice(0,3).map(x=>x.n.length>14?x.n.slice(0,13).trim()+'…':x.n);return !n?'Ninguém confirmou ainda':n===1?nomes[0]+' vai':n<=3?nomes.slice(0,-1).join(', ')+' e '+nomes.at(-1)+' vão':nomes.join(', ')+' e mais '+(n-3)};
@@ -32,7 +32,7 @@ if(!NA_CABINE){const q=i=>document.getElementById(i),B=(x,c,f)=>{const b=documen
  function tique(){const c=q('tConta'),p=q('telao').dataset.estado==='espera'&&prox();c.hidden=!p;if(!p)return;const s=Math.ceil((p.d-Date.now())/1000),d=Math.floor(s/86400),h=Math.floor(s/3600)%24,m=Math.floor(s/60)%60,z=x=>String(x).padStart(2,'0');
   c.textContent=s<=0?'Está na hora':d>=2?d+' dias'+(h?' e '+h+'h':''):d*24+h?(d*24+h)+'h '+z(m)+'min '+z(s%60)+'s':m?m+'min '+z(s%60)+'s':s+'s'}
  // na lista ao lado: quantos vao, e confirmar as proximas
- self.extraProg=(p,d)=>{if(!p.id)return;const l=cria('div','agV');if(tem(p)){const b=B('Sobre','',()=>sobre(p.id));b.setAttribute('aria-label','Sobre '+p.titulo);l.append(b)}if(!p.d||!AGENDA.logado){if(l.children.length)d.append(l);return}const n=p.vao.length;if(n)l.append(cria('span','',n===1?'1 confirmado':n+' confirmados'));if(prox()?.id!==p.id){const b=B(p.eu?'Você vai':'Vou nessa','',()=>vou(p,b));b.setAttribute('aria-pressed',!!p.eu);l.append(b)}if(l.children.length)d.append(l)};
+ self.extraProg=(p,d)=>{const n=p.vao?.length;if(p.d&&AGENDA.logado&&n)d.append(cria('small','',p.eu?n===1?'Você vai':'Você e mais '+(n-1):n===1?'1 vai':n+' vão'))};self.abreSobre=sobre;
  // ---- janela do dono
  const fora=x=>x.toLocaleString('sv-SE',{timeZone:'America/Sao_Paulo'}).split(' ');
  // flyer: reduz aqui antes de mandar. undefined = nao mexeu, '' = tirar
