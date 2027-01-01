@@ -1,4 +1,4 @@
-const _el={},$=i=>_el[i]||(_el[i]=document.getElementById(i)); // guarda a referencia: na janelinha o elemento muda de documento
+const S60=true;const _el={},$=i=>_el[i]||(_el[i]=document.getElementById(i)); // guarda a referencia: na janelinha o elemento muda de documento
 const pcs=new Set(),PC=window.RTCPeerConnection;window.RTCPeerConnection=class extends PC{constructor(...a){super(...a);pcs.add(this)}};
 // Som em estéreo e com boa qualidade (o padrão do navegador é voz, em mono)
 for(const m of ['createOffer','createAnswer']){const o=RTCPeerConnection.prototype[m];RTCPeerConnection.prototype[m]=async function(...a){const d=await o.apply(this,a);
@@ -9,7 +9,8 @@ for(const m of ['createOffer','createAnswer']){const o=RTCPeerConnection.prototy
 const REDUZ={8000:1,5000:1.2,3500:1.5,1500:1.5,3400:1.5}; // 3400 = modo antigo, a saida de emergencia
 // quem recebe do jeito antigo (Firefox, iPhone) tem um video comprimido so para ele: 720p basta e nao pesa no PC
 const UMSO=!!(self.MediaStreamTrackProcessor&&self.VideoEncoder),redN=()=>{const r=REDUZ[localStorage.q]||1.5;return UMSO?Math.max(r,1.5):r},taxaN=()=>UMSO?Math.min(4500,+localStorage.q||3500):+localStorage.q||3500;
-async function firme(pc){if(pc.nuvem)return;const reduz=redN();for(const s of pc.getSenders()){if(dono&&s.track?.kind==='audio'){const p=s.getParameters(),on=!pc.naNuvem;if(p.encodings?.length&&p.encodings[0].active!==on){p.encodings[0].active=on;try{await s.setParameters(p)}catch{}}continue}if(s.track?.kind!=='video')continue;const p=s.getParameters();if(!p.encodings?.length)continue;p.degradationPreference='maintain-resolution';p.encodings[0].scaleResolutionDownBy=reduz;p.encodings[0].maxFramerate=60;if(dono)p.encodings[0].maxBitrate=taxaN()*1000;p.encodings[0].active=!!pc.entrou&&!pc.unico&&!pc.naNuvem;try{await s.setParameters(p)}catch(e){console.error('params '+e.message)}}}
+const FPS=()=>{const n=+localStorage[S60?'fps60':'fps'];return [24,30,48,60].includes(n)?n:S60?60:30};
+async function firme(pc){if(pc.nuvem)return;const reduz=redN();for(const s of pc.getSenders()){if(dono&&s.track?.kind==='audio'){const p=s.getParameters(),on=!pc.naNuvem;if(p.encodings?.length&&p.encodings[0].active!==on){p.encodings[0].active=on;try{await s.setParameters(p)}catch{}}continue}if(s.track?.kind!=='video')continue;const p=s.getParameters();if(!p.encodings?.length)continue;p.degradationPreference='maintain-resolution';p.encodings[0].scaleResolutionDownBy=reduz;p.encodings[0].maxFramerate=dono?FPS():60;if(dono)p.encodings[0].maxBitrate=taxaN()*1000;p.encodings[0].active=!!pc.entrou&&!pc.unico&&!pc.naNuvem;try{await s.setParameters(p)}catch(e){console.error('params '+e.message)}}}
 // Comeca ja com boa taxa, em vez de subir devagar
 const _rem=PC.prototype.setRemoteDescription;PC.prototype.setRemoteDescription=function(d,...a){if(d?.type==='answer'&&d.sdp){const v=(d.sdp.match(/m=video \d+ \S+ (\d+)/)||[])[1];if(v){const x='x-google-start-bitrate='+(this.nuvem?6000:2500),f=new RegExp(`a=fmtp:${v} ([^\\r\\n]*)`);let sdp=d.sdp;sdp=f.test(sdp)?sdp.replace(f,`a=fmtp:${v} $1;${x}`):sdp.replace(new RegExp(`(a=rtpmap:${v} [^\\r\\n]*\\r\\n)`),`$1a=fmtp:${v} ${x}\r\n`);d={type:d.type,sdp}}}return _rem.call(this,d,...a)};
 const _loc=PC.prototype.setLocalDescription;PC.prototype.setLocalDescription=async function(...a){const r=await _loc.apply(this,a);await firme(this);return r};
@@ -18,7 +19,7 @@ const dono=new URLSearchParams(location.search).has('transmitir')||/\/cabine$/.t
 let sala=(location.hash.slice(1)||sessionStorage.sala||'').replace(/\W/g,'');
 if(dono&&sala.length<12){sala=localStorage.sala||[...crypto.getRandomValues(new Uint8Array(12))].map(b=>(b%36).toString(36)).join('');localStorage.sala=sala;if(!/cabine$/.test(location.pathname))history.replaceState(null,'','#'+sala)}
 const novo=()=>new VDONinjaSDK({password:sala,salt:'cinema',autoRecover:true,autoRelay:true,maxReconnectAttempts:50});
-const S60=true,ID='filme60_'+sala,ROOM='cinema60_'+sala; // o 2 deixa de fora as cabines antigas (ate a versao 8)
+const ID='filme60_'+sala,ROOM='cinema60_'+sala; // o 2 deixa de fora as cabines antigas (ate a versao 8)
 
 const cria=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
 const figura=(p,cls='i')=>{const e=cria('div',cls);e.innerHTML=boneco(p);return e};
@@ -27,7 +28,7 @@ function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=43;
+const VERSAO=44;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -70,8 +71,8 @@ function cabine(){
 
  // Um video so: comprime uma vez e manda a mesma copia para cada um que souber receber.
  // Cada pessoa fica na alta (0) ou na leve (1), conforme a internet dela, sem mexer na das outras
- const motor=UMSO?new Worker('motor.js?v='+VERSAO):null,canais=new Map(),TLEVE=2.2e6,TAXA={8000:10e6,5000:7e6,3500:5e6,1500:2e6,3400:5e6};let modo='',totF=0,antF=0,env=0,leve=false,ctl=0;
- const ajuste=()=>({taxa:TAXA[$('q').value],redz:REDUZ[$('q').value]}),chave=cam=>motor?.postMessage({key:cam}),fila=c=>c.ch.bufferedAmount*8000/(c.cam?TLEVE:TAXA[$('q').value]);
+ const motor=UMSO?new Worker('motor.js?v='+VERSAO):null,canais=new Map(),TLEVE=2.2e6,TAXA={8000:10e6,5000:7e6,3500:5e6,1500:2e6,3400:5e6};let mErros=0,mVolta=0,modo='',totF=0,antF=0,env=0,leve=false,ctl=0;
+ const ajuste=()=>({taxa:TAXA[$('q').value],redz:REDUZ[$('q').value],fps:FPS()}),chave=cam=>motor?.postMessage({key:cam}),fila=c=>c.ch.bufferedAmount*8000/(c.cam?TLEVE:TAXA[$('q').value]);
  const desce=(c,m)=>{if(c.cam===1||c.quer===1)return;c.porque=m;if(performance.now()-c.subiu<25000)c.espera=Math.min(c.espera*2,300000);c.quer=1;c.pula=true;c.ruim=0;c.bom=0;if(!leve)motor.postMessage({leve:leve=true});chave(1)};
  function controle(){const t=performance.now();if(t-ctl<250)return;ctl=t;let usa=false;for(const [id,c] of [...canais]){const ms=c.ms=fila(c);
    if(c.quer==null){if(c.cam===0){if(ms>300&&t-c.desde>3000){if(++c.ruim>=3||ms>900)desce(c,'fila '+Math.round(ms))}else if(ms>1500)desce(c,'fila inicio '+Math.round(ms));else c.ruim=0}
@@ -83,7 +84,9 @@ function cabine(){
  if(motor)motor.onmessage=e=>{const m=e.data;if(m.pecas){if(!m.cam)totF++;for(const c of canais.values()){if(c.ch.readyState!=='open')continue;
     if(m.key&&m.cam===(c.quer??c.cam)&&fila(c)<400){if(c.quer!=null){c.cam=c.quer;c.quer=null;c.desde=performance.now()}c.pula=false}
     if(m.cam!==c.cam||c.pula)continue;try{for(const p of m.pecas)c.ch.send(p);env+=m.bytes}catch{c.pula=true}}controle()}
-   if(m.aviso)console.warn('motor',m.aviso);if(m.modo&&!m.cam)modo=m.w+'x'+m.h+(m.modo==='prefer-hardware'?', placa de vídeo':', processador');if(m.erro){console.warn('motor',m.erro);todosNormais()}};
+   if(m.aviso)console.warn('motor',m.aviso);if(m.modo&&!m.cam)modo=m.w+'x'+m.h+(m.modo==='prefer-hardware'?', placa de vídeo':', processador');if(m.erro){console.warn('motor',m.erro);todosNormais();
+   // a placa pode recusar mais um compressor na hora da troca: espera os outros fecharem e tenta de novo
+   if(filme&&++mErros<=3){clearTimeout(mVolta);mVolta=setTimeout(()=>{if(!filme||$('q').value==='3400')return;motor.postMessage({ajusta:1,...ajuste()});for(const id of pessoas.keys())if(pcDe(id)?.sabe)unico(id)},7000)}}};
  const direto=()=>motor?.postMessage({direto:canais.size>0});
  async function unico(id){const pc=pcDe(id);if(pc)pc.sabe=true;if(!motor||!pc||pc.naNuvem||$('q').value==='3400'||canais.has(id))return;try{const ch=await vdo.openChannel(id,'filme',{ordered:true});ch.binaryType='arraybuffer';canais.set(id,{ch,cam:0,quer:null,pula:true,ruim:0,bom:0,desde:performance.now(),espera:20000,subiu:-1e9,falhas:[],pediu:0,ms:0});direto();if(pessoas.get(id)?.teto==='c')desce(canais.get(id),'escolha');pc.unico=true;await firme(pc);chave(0)}catch(e){console.warn('canal',e.message)}}
  async function normal(id){const c=canais.get(id);canais.delete(id);direto();c?.ch.close();const pc=pcDe(id);if(pc){pc.unico=false;await firme(pc)}}
@@ -93,7 +96,7 @@ function cabine(){
  const nvCams=()=>{const l=[...pessoas.values()].map(p=>p.teto||'a');return (l.length?'':'a')+[...new Set(l)].join('')},nvUsa=()=>{if(!nv)return;const eu=nv,n=nvCams();eu.ajusta({uso:[...new Set(eu.uso+n)].join('')});clearTimeout(nvUsa.t);nvUsa.t=setTimeout(()=>nv===eu&&eu.ajusta({uso:nvCams()}),8000)},mandaTeto=(id,p=pessoas.get(id))=>p&&manda({t:'teto',q:p.teto||'a',livre:livreQ()},id);
  function poeTeto(id,q){const p=pessoas.get(id);if(!p||!/^[abc]$/.test(q))return;p.teto=q;tetos.set(p.cid,q);mandaTeto(id);nvUsa();const c=canais.get(id);if(c){if(q==='c')desce(c,'escolha');else if(c.porque==='escolha'){c.espera=1000;c.porque=''}}}
  async function nvLiga(){if(nv||!filme||!viaN()||!CONTA.eu&&!self.testeN)return;const f=filme,eu=nv=new NuvemSai(m=>nv===eu&&nvCai(m));try{let v=f.getVideoTracks()[0];const s=v.getSettings();if(motor){const g=new MediaStreamTrackGenerator({kind:'video'});motor.postMessage({copia:g.writable},[g.writable]);v=g}
-   const sid=await eu.abre({v,a:f.getAudioTracks()[0],taxa:Math.min(8e6,+$('q').value*1000||8e6),redz:REDUZ[$('q').value]||1,alto:s.height||1080,s60:S60,motor});if(nv!==eu||filme!==f)return eu.fecha();nvSid=sid;nvTenta=0;await eu.ajusta({uso:nvCams()});estado();nvPinta()}catch(e){console.warn('nuvem',e.message);if(nv===eu)nvCai(e.message)}}
+   const sid=await eu.abre({v,a:f.getAudioTracks()[0],taxa:Math.min(8e6,+$('q').value*1000||8e6),redz:REDUZ[$('q').value]||1,alto:s.height||1080,s60:S60,motor,fps:FPS()});if(nv!==eu||filme!==f)return eu.fecha();nvSid=sid;nvTenta=0;await eu.ajusta({uso:nvCams()});estado();nvPinta()}catch(e){console.warn('nuvem',e.message);if(nv===eu)nvCai(e.message)}}
  // volta: primeiro o Direto recomeca para cada um, so depois a Cloudflare fecha. Assim ninguem ve buraco
  function nvSolta(){const eu=nv;nv=null;nvSid='';if(!eu)return;for(const [id,p] of pessoas){p.nuv=null;const pc=pcDe(id);if(pc?.naNuvem){pc.naNuvem=false;firme(pc);if(pc.sabe)unico(id)}}estado();setTimeout(()=>{eu.fecha();if(!nv)motor?.postMessage({copia:null})},filme?4500:0);nvPinta()}
  const NVE={limite:'O limite grátis da Cloudflare está quase no fim',desligado:'A Cloudflare ainda não foi ativada'};function nvCai(m){nvSolta();if(!filme)return;const fim=NVE[m];aviso((fim||'A Cloudflare falhou')+'. Passei todo mundo para o Direto'+(fim||nvTenta>=2?'.':', e tento de novo em 1 minuto.'));if(!fim&&++nvTenta<=2)setTimeout(()=>{if(filme&&!nv){aviso();nvLiga()}},60000)}
@@ -112,6 +115,7 @@ function cabine(){
  $('tema').onchange=()=>{localStorage.tema=$('tema').value;link();meu();for(const p of pessoas.values())p.b=daVez(p.b,$('tema').value);pinta();estado()};
  $('nome').value=localStorage.nome||'';$('nome').onchange=()=>{localStorage.nome=$('nome').value;estado()};
  if(localStorage.qv!=='2'){localStorage.qv='2';if(motor)localStorage.q='8000'}if(!REDUZ[localStorage.q])localStorage.q=motor?'8000':'3500';$('q').value=localStorage.q;$('q').onchange=async()=>{localStorage.q=$('q').value;await vdo?.updatePublisherMedia({videoBitrate:taxaN()+'kbps'});for(const pc of pcs)if(pc.connectionState!=='closed')await firme(pc);motor?.postMessage({ajusta:1,...ajuste()});if(!viaN())nvSolta();else if(nv)nv.ajusta({taxa:Math.min(8e6,+$('q').value*1000),redz:REDUZ[$('q').value]});else nvLiga();if($('q').value==='3400')todosNormais();else for(const id of pessoas.keys())if(pcDe(id)?.sabe)unico(id)};
+ $('fps').value=FPS();$('fps').onchange=async()=>{localStorage[S60?'fps60':'fps']=$('fps').value;const n=FPS();try{await filme?.getVideoTracks()[0].applyConstraints({width:{max:1920},height:{max:1080},frameRate:{ideal:n,max:n}})}catch(e){console.warn('fps',e.message)}motor?.postMessage({ajusta:1,...ajuste()});nv?.ajusta({fps:n});for(const pc of pcs)if(pc.connectionState!=='closed')await firme(pc)};
  // Primeiro clique pergunta, o segundo faz
  const certeza=(b,faz)=>{const txt=b.textContent;let t;b.onclick=()=>{if(b.classList.contains('certeza')){clearTimeout(t);b.classList.remove('certeza');b.textContent=txt;faz()}else{b.classList.add('certeza');b.textContent='Confirma?';t=setTimeout(()=>{b.classList.remove('certeza');b.textContent=txt},3000)}}};
  const nomesFora=new Map(),banC=new Set();
@@ -175,7 +179,7 @@ function cabine(){
  async function troca(v,a){const s=vdo.localStream;for(const [k,t] of [['video',v],['audio',a]]){const antigo=s.getTracks().find(x=>x.kind===k);if(antigo&&antigo!==t)await vdo.replaceTrack(antigo,t)}}
  $('comecar').onclick=async()=>{aviso();ac.resume();let f;
   try{f=await navigator.mediaDevices.getDisplayMedia({
-   video:{width:{max:1920},height:{max:1080},frameRate:{ideal:60,max:60}},
+   video:{width:{max:1920},height:{max:1080},frameRate:{ideal:FPS(),max:FPS()}},
    audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:2,suppressLocalAudioPlayback:false,restrictOwnAudio:true},
    systemAudio:'exclude',windowAudio:'window',monitorTypeSurfaces:'exclude',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'})}
   catch(e){if(e.name!=='NotAllowedError')aviso('O navegador não deixou capturar: '+e.message);return}
@@ -184,7 +188,7 @@ function cabine(){
   if(!a)return larga('Veio sem som. Escolhe de novo e liga a opção de compartilhar o áudio, no rodapé da janelinha.');
   if(!$('dono').dataset.no)return larga('A sala ainda está abrindo. Espera uns segundos e tenta de novo.');
   window.ocupado=true;v.contentHint='motion';a.contentHint='music';v.addEventListener('ended',parar);filme=f;pausado=false;await troca(v,a);if(motor){const r=new MediaStreamTrackProcessor({track:v,maxBufferSize:4}).readable;motor.postMessage({comprime:r,...ajuste()},[r])}
-  $('previa').srcObject=f;$('comecar').hidden=true;$('parar').hidden=$('alterna').hidden=$('tempoP').hidden=false;X.comecou();iniF=Date.now();$('alterna').textContent='Avisar que pausei';medir(f);estado();nvTenta=0;nvLiga()};
+  $('previa').srcObject=f;$('comecar').hidden=true;$('parar').hidden=$('alterna').hidden=$('tempoP').hidden=false;X.comecou();iniF=Date.now();$('alterna').textContent='Avisar que pausei';medir(f);estado();nvTenta=mErros=0;nvLiga()};
  function medir(f){$('somcx').hidden=false;const n=ac.createAnalyser();n.fftSize=1024;const src=ac.createMediaStreamSource(new MediaStream(f.getAudioTracks()));src.connect(n);const d=new Float32Array(1024);
   const passo=()=>{if(filme!==f)return src.disconnect();n.getFloatTimeDomainData(d);const r=Math.sqrt(d.reduce((s,x)=>s+x*x,0)/1024);$('nivel').style.width=Math.min(100,Math.max(0,(20*Math.log10(r+1e-6)+60)*1.9))+'%';setTimeout(passo,60)};passo()}
  async function parar(){const f=filme;if(!f)return;filme=null;nvSolta();motor?.postMessage({para:1});window.ocupado=false;pausado=false;some();await troca(mudoV,mudoA);f.getTracks().forEach(t=>t.stop());$('previa').srcObject=null;$('comecar').hidden=false;$('parar').hidden=$('alterna').hidden=$('tempoP').hidden=$('somcx').hidden=true;volta=0;clearInterval(relP);$('envio').textContent='Nada ainda';estado();X.acabou($('nome').value.trim())}
