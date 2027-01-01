@@ -81,6 +81,7 @@ function extrasDono({manda,pessoas,fala}){
  const this_={texto,
   entrou(id){placar(id)},mudou(){pintaCar()},
   comecou(){ses={id:Math.random().toString(36).slice(2,12),ini:Date.now(),notas:new Map(),aberta:false,veio:new Map()};olhaRol();$('nota').hidden=true;ultimo=null;pintaCar()},
+  zera(){if(ses)ses.ini=Date.now()},
   acabou(titulo){if(!ses||Date.now()-ses.ini<MINIMO)return;ses.titulo=(titulo||'Sessão de cinema').slice(0,80);ses.aberta=true;pintaNotas();const f={id:ses.id,titulo:ses.titulo,ini:ses.ini,min:Math.round((Date.now()-ses.ini)/6e4),turma:pessoas.size+1,...extraIng(),gente:gente()};manda({t:'avalia',...f});entrega(f);sorteia(f,$('ouro').checked);meuIngresso(f);premia()},
   brinde(b){const f={...b,turma:pessoas.size+1,gente:gente()};manda({t:'brinde',...f});entrega(f);sorteia(f,$('avO').checked);$('nota').hidden=false;if(!ses)$('nTit').textContent=b.titulo;meuIngresso(f);fala({aviso:'Ingresso liberado: '+b.titulo})},
   chegou(p,d,id){
