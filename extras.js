@@ -10,8 +10,8 @@ const MINIMO=+(sessionStorage.minimo??300000); // so pede nota e da ingresso se 
 let usaOuro=null;
 // ---- Ingressos: iguais para a galera e para a cabine
 const guarda=()=>{try{return JSON.parse(localStorage.ingressos||'[]')}catch{return []}};
-function fazIngresso(fim,p,lugar,nota,txt){const l=guarda();let t=l.find(x=>x.id===fim.id);if(!t){t={id:fim.id,num:(l.at(-1)?.num||0)+1};l.push(t)}const d=new Date(fim.ini),prim=t.num===1;
- Object.assign(t,{titulo:fim.titulo,data:fmt({day:'2-digit',month:'2-digit',year:'numeric'},d),hora:fmt({hour:'2-digit',minute:'2-digit'},d).replace(':','h'),ouro:fim.ouro||t.ouro||'',lugar:lugar||1,turma:fim.turma,gente:fim.gente,tema:fim.tema,carimbos:[...new Set([...carsDe(t),...(fim.carimbos||[]),...(prim?['primeiro']:[])])].slice(0,MAX_C),nota:nota||t.nota||0,txt:nota?txt:t.txt||'',p});
+function fazIngresso(fim,p,lugar,nota,txt){const l=guarda();let t=l.find(x=>x.id===fim.id);if(!t){t={id:fim.id,num:(l.at(-1)?.num||0)+1};l.push(t)}const d=new Date(fim.ini),marco=MARCO_C[t.num];
+ Object.assign(t,{titulo:fim.titulo,data:fmt({day:'2-digit',month:'2-digit',year:'numeric'},d),hora:fmt({hour:'2-digit',minute:'2-digit'},d).replace(':','h'),ouro:fim.ouro||t.ouro||'',lugar:lugar||1,turma:fim.turma,gente:fim.gente,tema:fim.tema,carimbos:[...new Set([...(marco?[marco]:[]),...carsDe(t),...(fim.carimbos||[])])].slice(0,MAX_C),nota:nota||t.nota||0,txt:nota?txt:t.txt||'',p});
  while(l.length>200)l.shift();try{localStorage.ingressos=JSON.stringify(l)}catch{}return t}
 // Clicou, vira: frente e verso
 const cartao=t=>{const b=cria('button','cartao'+(t.ouro&&!t.usado?' ouro':''));b.type='button';b.title='Ver de perto';b.setAttribute('aria-label','Ver de perto o ingresso de '+t.titulo);const d=cria('span','giro'),f=cria('span','lado'),v=cria('span','lado atras');f.innerHTML=ingresso(t);v.innerHTML=verso(t);d.append(f,v);b.append(d);b.onclick=()=>perto(t);return b};
@@ -34,16 +34,23 @@ function extrasDono({manda,pessoas,fala}){
  // carimbos: quais, para quem. Antes do fim ficam esperando; depois entram no ingresso na hora
  const pend=new Map(),escC=new Set(),escP=new Set();let ultimo=null;
  const poe=(cid,c)=>{const s=pend.get(cid)||new Set();c.forEach(x=>s.add(x));pend.set(cid,s)};
- const auto=()=>{const h=+fmt({hour:'2-digit',hourCycle:'h23'},new Date());return h>=2&&h<6?['madrugada']:pessoas.size>=8?['casacheia']:[]};
+ // foi a roleta que escolheu? vale o nome inteiro, ou o que vem antes de "ep. 2", "parte 1"...
+ let sorteados=new Set();const plano=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ const olhaRol=async()=>{if(!CONTA.eu)return;try{const d=await api('roletas');sorteados=new Set([...(d.saiu||[]).map(x=>x.n),...(d.rol||[]).map(r=>r.giro?.ganhou)].map(plano).filter(Boolean))}catch{}};
+ const daRoleta=ti=>sorteados.has(plano(ti))||sorteados.has(plano(String(ti).split(/\s*[,:(]|\s[-–]\s/)[0]));
+ document.addEventListener('conta',olhaRol);
+ const auto=()=>{const h=+fmt({hour:'2-digit',hourCycle:'h23'},new Date());return [...(ses&&daRoleta(ses.titulo)?['roletou']:[]),...(h>=2&&h<6?['madrugada']:pessoas.size>=8?['casacheia']:[])]};
  const extraIng=()=>({tema:$('ingT').value||temaDe(ses.titulo),carimbos:[...(pend.get('*')||[])].concat(auto()).slice(0,MAX_C)});
  const nomeDe=cid=>cid==='*'?'Todo mundo':cid==='dono'?'Você':[...pessoas.values()].find(p=>p.cid===cid)?.n||pend.get(cid)?.n||'Quem saiu';
  // depois do ingresso geral, manda os de cada um
  const entrega=f=>{for(const [id,p] of pessoas){const c=[...(pend.get(p.cid)||[])];if(c.length)manda({t:'carimba',id:f.id,c},id)}f.carimbos=[...new Set([...(f.carimbos||[]),...(pend.get('dono')||[])])];ultimo=f;pend.clear();escC.clear();escP.clear();pintaCar();return f};
- function pintaCar(){for(const b of $('carE').children){const x=escC.has(b.dataset.k);b.classList.toggle('on',x);b.setAttribute('aria-pressed',x)}
+ let grupo='Da sessão';const abasC=Object.keys(GRUPOS_C).map(g=>{const b=cria('button','',g);b.type='button';b.onclick=()=>{grupo=g;pintaCar()};$('carG').append(b);return [g,b]});
+ function pintaCar(){for(const [g,b] of abasC){const n=GRUPOS_C[g].filter(k=>escC.has(k)).length;b.textContent=g+(n?' ('+n+')':'');b.setAttribute('aria-pressed',g===grupo)}
+  for(const b of $('carE').children){const x=escC.has(b.dataset.k);b.hidden=!GRUPOS_C[grupo].includes(b.dataset.k);b.classList.toggle('on',x);b.setAttribute('aria-pressed',x)}
   const cx=$('carP');cx.replaceChildren();for(const [cid,p] of [['*',null],['dono',souEu()],...[...pessoas.values()].map(p=>[p.cid,p])]){const b=cria('button','chip'+(escP.has(cid)?' on':''));b.type='button';b.setAttribute('aria-pressed',escP.has(cid));if(p)b.append(figura(p));b.append(cid==='*'?'Todo mundo':cid==='dono'?p.n+' (você)':p.n);b.onclick=()=>{if(escP.has(cid))escP.delete(cid);else{if(cid==='*')escP.clear();else escP.delete('*');escP.add(cid)}pintaCar()};cx.append(b)}
   $('carQ').textContent=ultimo?'Entra agora no ingresso de '+ultimo.titulo+'.':'Sai no ingresso do fim da sessão.';$('carB').disabled=!escC.size||!escP.size;
   const l=$('carL');l.replaceChildren();for(const [cid,s] of pend){const d=cria('div','m av',nomeDe(cid)+': '+[...s].map(k=>CARIMBOS[k].nome).join(', ')),b=cria('button','s','Tirar');b.type='button';b.onclick=()=>{pend.delete(cid);pintaCar();mostraIng()};d.append(b);l.append(d)}}
- for(const [k,v] of Object.entries(CARIMBOS)){const b=cria('button');b.type='button';b.dataset.k=k;b.title=v.nome;b.setAttribute('aria-label',v.nome);b.innerHTML='<svg viewBox="-36 -36 72 72" aria-hidden="true">'+v.meio('#3A101C')+'</svg>';b.append(cria('span','',v.nome));b.onclick=()=>{if(escC.has(k))escC.delete(k);else if(escC.size<MAX_C)escC.add(k);pintaCar()};$('carE').append(b)}
+ for(const k of Object.values(GRUPOS_C).flat()){const v=CARIMBOS[k],b=cria('button');b.type='button';b.dataset.k=k;b.title=v.nome;b.setAttribute('aria-label',v.nome);b.innerHTML='<svg viewBox="-36 -36 72 72" aria-hidden="true">'+v.meio('#3A101C')+'</svg>';b.append(cria('span','',v.nome));b.onclick=()=>{if(escC.has(k))escC.delete(k);else if(escC.size<MAX_C)escC.add(k);pintaCar()};$('carE').append(b)}
  $('carB').onclick=()=>{const c=[...escC],todos=escP.has('*'),n=c.map(k=>CARIMBOS[k].nome).join(' e ');
   if(ultimo){const alvo=[...pessoas].filter(([,p])=>todos||escP.has(p.cid));for(const [id] of alvo)manda({t:'carimba',id:ultimo.id,c},id);if(todos||escP.has('dono')){ultimo.carimbos=[...new Set([...(ultimo.carimbos||[]),...c])].slice(0,MAX_C);meuIngresso(ultimo)}const quem=todos?['a galera toda']:[...alvo.map(([,p])=>p.n),...(escP.has('dono')?[souEu().n]:[])];if(quem.length)fala({aviso:'Carimbo '+n+' para '+quem.join(', ')})}
   else for(const cid of escP)poe(cid,c);
@@ -73,7 +80,7 @@ function extrasDono({manda,pessoas,fala}){
  pintaCar();$('dM').onclick=abreCol;$('fechaIng').onclick=()=>$('colecao').close();
  const this_={texto,
   entrou(id){placar(id)},mudou(){pintaCar()},
-  comecou(){ses={id:Math.random().toString(36).slice(2,12),ini:Date.now(),notas:new Map(),aberta:false,veio:new Map()};$('nota').hidden=true;ultimo=null;pintaCar()},
+  comecou(){ses={id:Math.random().toString(36).slice(2,12),ini:Date.now(),notas:new Map(),aberta:false,veio:new Map()};olhaRol();$('nota').hidden=true;ultimo=null;pintaCar()},
   acabou(titulo){if(!ses||Date.now()-ses.ini<MINIMO)return;ses.titulo=(titulo||'Sessão de cinema').slice(0,80);ses.aberta=true;pintaNotas();const f={id:ses.id,titulo:ses.titulo,ini:ses.ini,turma:pessoas.size+1,...extraIng(),gente:gente()};manda({t:'avalia',...f});entrega(f);sorteia(f,$('ouro').checked);meuIngresso(f);premia()},
   brinde(b){const f={...b,turma:pessoas.size+1,gente:gente()};manda({t:'brinde',...f});entrega(f);sorteia(f,$('avO').checked);$('nota').hidden=false;if(!ses)$('nTit').textContent=b.titulo;meuIngresso(f);fala({aviso:'Ingresso liberado: '+b.titulo})},
   chegou(p,d,id){

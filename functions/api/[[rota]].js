@@ -51,7 +51,7 @@ const MAXR=20,MAXI=500,FATIAS=24,igual=(a,b)=>a.toLowerCase()===b.toLowerCase();
 const sorteia=n=>{const lim=Math.floor(2**32/n)*n;let r;do r=crypto.getRandomValues(new Uint32Array(1))[0];while(r>=lim);return r%n};
 async function roletas(req,db,eu){const dono=eu.id===await conf(db,'dono');
  const estado=async(erro='',sabe='')=>{const [a,b,c]=await db.batch([db.prepare('SELECT id,nome,temp,dados FROM roletas ORDER BY temp DESC,criada'),db.prepare('SELECT gira,poe FROM passes WHERE pessoa=?').bind(eu.id),db.prepare('SELECT p.id,p.nome,coalesce(s.gira,0) gira,coalesce(s.poe,0) poe FROM pessoas p LEFT JOIN passes s ON s.pessoa=p.id WHERE p.id<>? ORDER BY p.nome LIMIT 200').bind(dono?eu.id:'')]);
-  const meu=b.results[0]||{gira:0,poe:0},d={rol:a.results.map(r=>({id:r.id,nome:r.nome,temp:!!r.temp,...JSON.parse(r.dados)})),eu:dono?{dono,gira:-1,poe:-1}:{dono,...meu}};if(dono)d.gente=c.results;
+  const meu=b.results[0]||{gira:0,poe:0},d={rol:a.results.map(r=>({id:r.id,nome:r.nome,temp:!!r.temp,...JSON.parse(r.dados)})),eu:dono?{dono,gira:-1,poe:-1}:{dono,...meu}};if(dono){d.gente=c.results;try{d.saiu=JSON.parse(await conf(db,'saiu'))}catch{d.saiu=[]}}
   const v=(await resumo(JSON.stringify(d))).slice(0,16);if(v===sabe&&!erro)return json({mesmo:true,v});for(const r of d.rol)if(r.giro)r.giro.ha=Date.now()-r.giro.quando;return json({...d,v,erro})};
  if(req.method==='GET')return estado('',new URL(req.url).searchParams.get('v'));
  const t=await req.text();if(t.length>80000)return estado('grande');const o=JSON.parse(t),nome=texto(o.nome,60).replace(/\s+/g,' '),filmes=l=>{const v=new Set();return (Array.isArray(l)?l:[]).slice(0,MAXI*2).map(x=>texto(x,60).replace(/\s+/g,' ')).filter(x=>x&&!v.has(x.toLowerCase())&&v.add(x.toLowerCase()))};
@@ -60,6 +60,8 @@ async function roletas(req,db,eu){const dono=eu.id===await conf(db,'dono');
  if(o.op==='nova'){if(!nome)return estado('nome');const r=await db.prepare('INSERT INTO roletas SELECT ?,?,?,?,? WHERE (SELECT count(*) FROM roletas)<?').bind(sorte(5),nome.slice(0,30),o.temp?1:0,JSON.stringify({itens:filmes(o.poe).slice(0,MAXI),giro:null}),Date.now(),MAXR).run();return estado(r.meta.changes?'':'muitas')}
  const id=texto(o.id,24);
  if(o.op==='apaga'){const r=await db.prepare('DELETE FROM roletas WHERE id=? AND (SELECT count(*) FROM roletas)>1').bind(id).run();return estado(r.meta.changes?'':'ultima')}
+ // guarda o que ja saiu, para o carimbo Obra da roleta (a temporaria some depois)
+ const anota=async n=>{let l=[];try{l=JSON.parse(await conf(db,'saiu'))}catch{}const a=Date.now();l=[...l.filter(x=>x.n!==n&&a-x.q<60*864e5),{n,q:a}].slice(-40);await db.prepare('INSERT OR REPLACE INTO config VALUES (?,?)').bind('saiu',JSON.stringify(l)).run()};
  // so grava se ninguem mexeu no meio; se mexeu, le de novo e refaz
  for(let k=0;k<6;k++){const r=await db.prepare('SELECT nome,dados FROM roletas WHERE id=?').bind(id).first();if(!r)return estado('sumiu');const d=JSON.parse(r.dados);let nm=r.nome,gasta='';
   if(d.giro&&Date.now()-d.giro.quando<6000)return estado('girando');
@@ -72,9 +74,9 @@ async function roletas(req,db,eu){const dono=eu.id===await conf(db,'dono');
    d.giro={id:Date.now().toString(36)+sorte(4),ganhou,itens:fatia,de:n,por:eu.nome.slice(0,20),quando:Date.now()};gasta='gira'}
   else return estado();
   const novo=JSON.stringify(d);
-  if(dono||!gasta){const q=await db.prepare('UPDATE roletas SET nome=?,dados=? WHERE id=? AND dados=?').bind(nm,novo,id,r.dados).run();if(q.meta.changes)return estado();continue}
+  if(dono||!gasta){const q=await db.prepare('UPDATE roletas SET nome=?,dados=? WHERE id=? AND dados=?').bind(nm,novo,id,r.dados).run();if(q.meta.changes){if(gasta==='gira')await anota(d.giro.ganhou);return estado()}continue}
   const c=gasta==='gira'?'gira':'poe',[q]=await db.batch([db.prepare(`UPDATE roletas SET dados=? WHERE id=? AND dados=? AND coalesce((SELECT ${c} FROM passes WHERE pessoa=?),0)<>0`).bind(novo,id,r.dados,eu.id),db.prepare(`UPDATE passes SET ${c}=${c}-1 WHERE pessoa=? AND ${c}>0 AND EXISTS(SELECT 1 FROM roletas WHERE id=? AND dados=?)`).bind(eu.id,id,novo)]);
-  if(q.meta.changes)return estado();const p=await db.prepare(`SELECT ${c} n FROM passes WHERE pessoa=?`).bind(eu.id).first();if(!p?.n)return estado('permissao')}
+  if(q.meta.changes){if(gasta==='gira')await anota(d.giro.ganhou);return estado()}const p=await db.prepare(`SELECT ${c} n FROM passes WHERE pessoa=?`).bind(eu.id).first();if(!p?.n)return estado('permissao')}
  return estado('ocupada')}
 
 export async function onRequest(ctx){const {request:req,env,params}=ctx,rota=(params.rota||[]).join('/'),m=req.method,db=env.DB;
