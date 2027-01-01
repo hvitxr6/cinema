@@ -42,7 +42,7 @@ async function volta({request,env}){const u=new URL(request.url),db=env.DB,[st,c
 async function ingressos(req,db,eu){
  if(req.method==='GET'){const {results}=await db.prepare('SELECT cod,dados FROM ingressos WHERE pessoa=? ORDER BY mudou LIMIT 300').bind(eu.id).all();return json(results.map(r=>({...JSON.parse(r.dados),cod:r.cod})))}
  const b=await req.text();if(b.length>200000)return json({erro:'grande'},413);let l;try{l=JSON.parse(b)}catch{return json({erro:'json'},400)}
- l=(Array.isArray(l)?l:[]).slice(0,200).map(limpa).filter(Boolean);const a=Date.now(),q=[];
+ l=(Array.isArray(l)?l:[]).slice(0,200).map(limpa).filter(Boolean);if(eu.id!==await conf(db,'dono'))for(const t of l)if(t.p)t.p.c%=8;const a=Date.now(),q=[];
  const tem=(await db.prepare('SELECT count(*) n FROM ingressos WHERE pessoa=?').bind(eu.id).first()).n;if(tem>1000)return json({erro:'cheio'},409);
  for(const t of l)q.push(db.prepare('INSERT INTO ingressos VALUES (?,?,?,?,?) ON CONFLICT(pessoa,sessao) DO UPDATE SET dados=excluded.dados,mudou=excluded.mudou').bind([...crypto.getRandomValues(new Uint8Array(8))].map(x=>'abcdefghjkmnpqrstuvwxyz23456789'[x%31]).join(''),eu.id,t.id,JSON.stringify(t),a));
  for(let i=0;i<q.length;i+=50)await db.batch(q.slice(i,i+50));return ingressos(new Request(req.url),db,eu)}
@@ -141,7 +141,7 @@ async function agenda(req,db,eu){const dono=!!eu&&eu.id===await conf(db,'dono'),
   const d={lista:a.results.map(s=>{const g=eu?b.results.filter(v=>v.sessao===s.id):[];return {...s,vao:g.map(v=>({n:v.nome,b:v.b,c:v.c,p:cod.get(v.pessoa),...(v.pessoa===eu.id?{eu:1}:{})})),eu:!!eu&&g.some(v=>v.pessoa===eu.id)}}),dono,logado:!!eu,...(eu?{s:(await resumo('s'+await conf(db,'sala'))).slice(0,8)}:{})},v=(await resumo(JSON.stringify(d))).slice(0,16);return v===sabe&&!erro?json({mesmo:true,v}):json({...d,v,erro})};
  if(req.method==='GET')return estado('',new URL(req.url).searchParams.get('v'));if(!eu)return json({erro:'entre primeiro'},401);
  const t=await req.text();if(t.length>900000)return estado('grande');const o=JSON.parse(t),id=texto(o.id,24),n=x=>Math.min(99,Math.abs(x|0));
- if(o.op==='vou'){if(!o.vou)await db.prepare('DELETE FROM vou WHERE sessao=? AND pessoa=?').bind(id,eu.id).run();else{const r=await db.prepare('INSERT INTO vou SELECT id,?,?,?,? FROM agenda WHERE id=? AND quando>? ON CONFLICT(sessao,pessoa) DO UPDATE SET b=excluded.b,c=excluded.c').bind(eu.id,n(o.b),n(o.c),Date.now(),id,fica).run();if(!r.meta.changes)return estado('sumiu')}return estado()}
+ if(o.op==='vou'){if(!o.vou)await db.prepare('DELETE FROM vou WHERE sessao=? AND pessoa=?').bind(id,eu.id).run();else{const r=await db.prepare('INSERT INTO vou SELECT id,?,?,?,? FROM agenda WHERE id=? AND quando>? ON CONFLICT(sessao,pessoa) DO UPDATE SET b=excluded.b,c=excluded.c').bind(eu.id,n(o.b),dono?n(o.c):n(o.c)%8,Date.now(),id,fica).run();if(!r.meta.changes)return estado('sumiu')}return estado()}
  if(!dono)return estado('permissao');
  if(o.op==='apaga'){await db.prepare('DELETE FROM agenda WHERE id=?').bind(id).run();return estado()}
  // o flyer chega ja reduzido pela pagina
@@ -190,7 +190,7 @@ export async function onRequest(ctx){const {request:req,env,params}=ctx,rota=(pa
   if(rota==='agenda'&&(m==='GET'||m==='POST'))return await agenda(req,db,eu);
   if(!eu)return json({erro:'entre primeiro'},401);
   if(rota==='foto'&&m==='GET'){if(!eu.foto||!eu.foto.startsWith('https://cdn.discordapp.com/'))return json({erro:'sem foto'},404);const r=await fetch(eu.foto);if(!r.ok||!/^image\//.test(r.headers.get('content-type')||''))return json({erro:'sem foto'},404);return new Response(r.body,{headers:{'content-type':r.headers.get('content-type'),'cache-control':'private, max-age=3600','x-content-type-options':'nosniff'}})}
-  if(rota==='boneco'&&m==='POST'){const o=JSON.parse((await req.text()).slice(0,200)),n=x=>Math.min(99,Math.abs(x|0));await db.batch([db.prepare('INSERT OR REPLACE INTO bonecos VALUES (?,?,?)').bind(eu.id,n(o.b),n(o.c)),db.prepare('UPDATE vou SET b=?,c=? WHERE pessoa=?').bind(n(o.b),n(o.c),eu.id)]);return json({ok:true})}
+  if(rota==='boneco'&&m==='POST'){const o=JSON.parse((await req.text()).slice(0,200)),n=x=>Math.min(99,Math.abs(x|0)),c=eu.id===await conf(db,'dono')?n(o.c):n(o.c)%8;/* cor 8 = branco, so do dono */await db.batch([db.prepare('INSERT OR REPLACE INTO bonecos VALUES (?,?,?)').bind(eu.id,n(o.b),c),db.prepare('UPDATE vou SET b=?,c=? WHERE pessoa=?').bind(n(o.b),c,eu.id)]);return json({ok:true})}
   if(rota==='series'&&(m==='GET'||m==='POST'))return await series(req,db,eu);
   if((rota==='perfil'||rota.startsWith('perfil/'))&&m==='GET')return await perfil(db,eu,rota.slice(7));
   if(rota==='titulo'&&m==='POST'){const k=texto(JSON.parse((await req.text()).slice(0,200)).k,20),t=await titulosDe(db,eu.id,eu.id===await conf(db,'dono'));if(!t.titulos.some(x=>x.k===k&&x.tem))return json({erro:'bloqueado'});await db.prepare('INSERT OR REPLACE INTO titulos VALUES (?,?)').bind(eu.id,k).run();return json({erro:''})}

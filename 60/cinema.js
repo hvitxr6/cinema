@@ -6,8 +6,10 @@ for(const m of ['createOffer','createAnswer']){const o=RTCPeerConnection.prototy
  const sdp=d.sdp.replace(new RegExp(`a=fmtp:${pt} ([^\\r\\n]*)`),(t,p)=>/stereo=1/.test(p)?t:`a=fmtp:${pt} ${p};stereo=1;sprop-stereo=1;maxaveragebitrate=192000`);return {type:d.type,sdp}}}
 
 // Nunca encolher a imagem: se faltar internet ou processador, perde quadros, nao nitidez
-const REDUZ={8000:1,5000:1.2,3500:1.5,1500:1.5};
-async function firme(pc){const reduz=REDUZ[localStorage.q||'3500']||1.5;for(const s of pc.getSenders()){if(s.track?.kind!=='video')continue;const p=s.getParameters();if(!p.encodings?.length)continue;p.degradationPreference='maintain-resolution';p.encodings[0].scaleResolutionDownBy=reduz;p.encodings[0].maxFramerate=60;p.encodings[0].active=!!pc.entrou&&!pc.unico;try{await s.setParameters(p)}catch(e){console.error('params '+e.message)}}}
+const REDUZ={8000:1,5000:1.2,3500:1.5,1500:1.5,3400:1.5}; // 3400 = modo antigo, a saida de emergencia
+// quem recebe do jeito antigo (Firefox, iPhone) tem um video comprimido so para ele: 720p basta e nao pesa no PC
+const UMSO=!!(self.MediaStreamTrackProcessor&&self.VideoEncoder),redN=()=>{const r=REDUZ[localStorage.q]||1.5;return UMSO?Math.max(r,1.5):r},taxaN=()=>UMSO?Math.min(4500,+localStorage.q||3500):+localStorage.q||3500;
+async function firme(pc){const reduz=redN();for(const s of pc.getSenders()){if(s.track?.kind!=='video')continue;const p=s.getParameters();if(!p.encodings?.length)continue;p.degradationPreference='maintain-resolution';p.encodings[0].scaleResolutionDownBy=reduz;p.encodings[0].maxFramerate=60;if(dono)p.encodings[0].maxBitrate=taxaN()*1000;p.encodings[0].active=!!pc.entrou&&!pc.unico;try{await s.setParameters(p)}catch(e){console.error('params '+e.message)}}}
 // Comeca ja com boa taxa, em vez de subir devagar
 const _rem=PC.prototype.setRemoteDescription;PC.prototype.setRemoteDescription=function(d,...a){if(d?.type==='answer'&&d.sdp){const v=(d.sdp.match(/m=video \d+ \S+ (\d+)/)||[])[1];if(v){const x='x-google-start-bitrate=2500',f=new RegExp(`a=fmtp:${v} ([^\\r\\n]*)`);let sdp=d.sdp;sdp=f.test(sdp)?sdp.replace(f,`a=fmtp:${v} $1;${x}`):sdp.replace(new RegExp(`(a=rtpmap:${v} [^\\r\\n]*\\r\\n)`),`$1a=fmtp:${v} ${x}\r\n`);d={type:d.type,sdp}}}return _rem.call(this,d,...a)};
 const _loc=PC.prototype.setLocalDescription;PC.prototype.setLocalDescription=async function(...a){const r=await _loc.apply(this,a);await firme(this);return r};
@@ -25,7 +27,7 @@ function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=41;
+const VERSAO=42;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -66,14 +68,26 @@ function cabine(){
  const daConta=()=>{const a=CONTA.eu,k=a?.boneco;if(!a)return;if(eu.n==='Cabine'){eu=limpaPessoa({...eu,n:a.nome});if(k&&eu.b<BASE)eu.b=k.b%BASE}if(k)eu.c=k.c%CORES.length;meu();estado()};document.addEventListener('conta',daConta);
  $('meuB').onchange=()=>{eu.b=+$('meuB').value;meu();estado()};$('meuN').onchange=()=>{eu=limpaPessoa({...eu,n:$('meuN').value||'Cabine'});meu();estado()};
 
- // Um video so: comprime uma vez e manda a mesma copia para cada um que souber receber
- const motor=self.MediaStreamTrackProcessor&&self.VideoEncoder?new Worker('motor.js?v='+VERSAO):null,canais=new Map();let modo='',feitos=0,perdidos=0,totF=0,antF=0;
- const TAXA={8000:9e6,5000:7e6,3500:5e6,1500:2e6};const ajuste=()=>({taxa:TAXA[$('q').value],redz:REDUZ[$('q').value]});
- if(motor)motor.onmessage=e=>{const m=e.data;if(m.pecas){feitos++;totF++;for(const [id,c] of canais){if(c.ch.readyState!=='open')continue;if(m.key&&c.ch.bufferedAmount<1.5e6)c.pula=false;if(c.pula)continue;if(c.ch.bufferedAmount>6e6){c.pula=true;perdidos++;continue}try{for(const p of m.pecas)c.ch.send(p)}catch{c.pula=true}}}if(m.modo)modo=m.w+'x'+m.h+(m.modo==='prefer-hardware'?', placa de vídeo':', processador');if(m.erro){console.warn('motor',m.erro);todosNormais()}};
- async function unico(id){const pc=pcDe(id);if(!motor||!pc||canais.has(id))return;try{const ch=await vdo.openChannel(id,'filme',{ordered:true});ch.binaryType='arraybuffer';canais.set(id,{ch,pula:true});pc.unico=true;await firme(pc);motor.postMessage({key:1})}catch(e){console.warn('canal',e.message)}}
- async function normal(id){canais.get(id)?.ch.close();canais.delete(id);const pc=pcDe(id);if(pc){pc.unico=false;await firme(pc)}}
+ // Um video so: comprime uma vez e manda a mesma copia para cada um que souber receber.
+ // Cada pessoa fica na alta (0) ou na leve (1), conforme a internet dela, sem mexer na das outras
+ const motor=UMSO?new Worker('motor.js?v='+VERSAO):null,canais=new Map(),TLEVE=2.2e6,TAXA={8000:10e6,5000:7e6,3500:5e6,1500:2e6,3400:5e6};let modo='',totF=0,antF=0,env=0,leve=false,ctl=0;
+ const ajuste=()=>({taxa:TAXA[$('q').value],redz:REDUZ[$('q').value]}),chave=cam=>motor?.postMessage({key:cam}),fila=c=>c.ch.bufferedAmount*8000/(c.cam?TLEVE:TAXA[$('q').value]);
+ const desce=(c,m)=>{if(c.cam===1||c.quer===1)return;c.porque=m;if(performance.now()-c.subiu<25000)c.espera=Math.min(c.espera*2,300000);c.quer=1;c.pula=true;c.ruim=0;c.bom=0;if(!leve)motor.postMessage({leve:leve=true});chave(1)};
+ function controle(){const t=performance.now();if(t-ctl<250)return;ctl=t;let usa=false;for(const [id,c] of [...canais]){const ms=c.ms=fila(c);
+   if(c.quer==null){if(c.cam===0){if(ms>300&&t-c.desde>3000){if(++c.ruim>=3||ms>900)desce(c,'fila '+Math.round(ms))}else if(ms>1500)desce(c,'fila inicio '+Math.round(ms));else c.ruim=0}
+    else{if(ms>800&&!c.pula){c.pula=true;c.falhas.push(t);c.falhas=c.falhas.filter(x=>t-x<45000);if(c.falhas.length>=2){normal(id);setTimeout(()=>pessoas.has(id)&&unico(id),180000);continue}}
+     if(ms<250&&!c.pula){c.bom||=t;if(t-c.bom>c.espera){c.quer=0;c.subiu=t;c.bom=0;chave(0)}}else c.bom=0}}
+   if((c.pula||c.quer!=null)&&ms<120&&t-c.pediu>500){c.pediu=t;chave(c.quer??c.cam)}
+   if(c.cam===1||c.quer===1)usa=true}
+  if(usa!==leve)motor.postMessage({leve:leve=usa})}
+ if(motor)motor.onmessage=e=>{const m=e.data;if(m.pecas){if(!m.cam)totF++;for(const c of canais.values()){if(c.ch.readyState!=='open')continue;
+    if(m.key&&m.cam===(c.quer??c.cam)&&fila(c)<400){if(c.quer!=null){c.cam=c.quer;c.quer=null;c.desde=performance.now()}c.pula=false}
+    if(m.cam!==c.cam||c.pula)continue;try{for(const p of m.pecas)c.ch.send(p);env+=m.bytes}catch{c.pula=true}}controle()}
+   if(m.modo&&!m.cam)modo=m.w+'x'+m.h+(m.modo==='prefer-hardware'?', placa de vídeo':', processador');if(m.erro){console.warn('motor',m.erro);todosNormais()}};
+ async function unico(id){const pc=pcDe(id);if(pc)pc.sabe=true;if(!motor||!pc||$('q').value==='3400'||canais.has(id))return;try{const ch=await vdo.openChannel(id,'filme',{ordered:true});ch.binaryType='arraybuffer';canais.set(id,{ch,cam:0,quer:null,pula:true,ruim:0,bom:0,desde:performance.now(),espera:20000,subiu:-1e9,falhas:[],pediu:0,ms:0});pc.unico=true;await firme(pc);chave(0)}catch(e){console.warn('canal',e.message)}}
+ async function normal(id){const c=canais.get(id);canais.delete(id);c?.ch.close();const pc=pcDe(id);if(pc){pc.unico=false;await firme(pc)}}
  function todosNormais(){for(const id of [...canais.keys()])normal(id)}
- self.medeUnico=()=>{const r={modo,feitos,perdidos,canais:canais.size,buf:[...canais.values()].map(c=>c.ch.bufferedAmount)};feitos=0;return r};
+ self.medeUnico=()=>({modo,leve,canais:[...canais.values()].map(c=>({cam:c.cam,quer:c.quer,pula:c.pula,ms:Math.round(c.ms),espera:c.espera,porque:c.porque}))});
  const X=extrasDono({manda,pessoas,fala:m=>fala(m)}),J=jogosDono({manda,mudou:()=>estado(),vendo:()=>!!filme&&!pausado&&!contando(),nome:()=>eu.n});let volta=0,alvo=0;const contando=()=>alvo>Date.now();
  // Avisa o site o que esta passando, para o programinha do Discord (so com login)
  let iniF=0,tAg=0;const avisaAgora=()=>{if(!CONTA.eu)return;clearTimeout(tAg);tAg=setTimeout(()=>api('agora',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({filme:!!filme,jg:J.on(),nome:$('nome').value.trim(),pausado:pausado||contando(),turma:pessoas.size,ini:iniF})}).catch(()=>{}),700)};setInterval(()=>{if(filme)avisaAgora()},40000);
@@ -81,7 +95,7 @@ function cabine(){
  $('copiar').onclick=async()=>{await navigator.clipboard.writeText($('link').value);$('copiar').textContent='Copiado';setTimeout(()=>$('copiar').textContent='Copiar',1500)};
  $('tema').onchange=()=>{localStorage.tema=$('tema').value;link();meu();for(const p of pessoas.values())p.b=daVez(p.b,$('tema').value);pinta();estado()};
  $('nome').value=localStorage.nome||'';$('nome').onchange=()=>{localStorage.nome=$('nome').value;estado()};
- if(!REDUZ[localStorage.q])localStorage.q='3500';$('q').value=localStorage.q;$('q').onchange=async()=>{localStorage.q=$('q').value;await vdo?.updatePublisherMedia({videoBitrate:$('q').value+'kbps'});for(const pc of pcs)if(pc.connectionState!=='closed')await firme(pc);motor?.postMessage({ajusta:1,...ajuste()})};
+ if(localStorage.qv!=='2'){localStorage.qv='2';if(motor)localStorage.q='8000'}if(!REDUZ[localStorage.q])localStorage.q=motor?'8000':'3500';$('q').value=localStorage.q;$('q').onchange=async()=>{localStorage.q=$('q').value;await vdo?.updatePublisherMedia({videoBitrate:taxaN()+'kbps'});for(const pc of pcs)if(pc.connectionState!=='closed')await firme(pc);motor?.postMessage({ajusta:1,...ajuste()});if($('q').value==='3400')todosNormais();else for(const id of pessoas.keys())if(pcDe(id)?.sabe)unico(id)};
  // Primeiro clique pergunta, o segundo faz
  const certeza=(b,faz)=>{const txt=b.textContent;let t;b.onclick=()=>{if(b.classList.contains('certeza')){clearTimeout(t);b.classList.remove('certeza');b.textContent=txt;faz()}else{b.classList.add('certeza');b.textContent='Confirma?';t=setTimeout(()=>{b.classList.remove('certeza');b.textContent=txt},3000)}}};
  const nomesFora=new Map(),banC=new Set();
@@ -96,11 +110,11 @@ function cabine(){
  function sai(id,como=' saiu'){const p=pessoas.get(id);if(!p)return;pessoas.delete(id);ritmo.delete(id);canais.delete(id);pinta();fala({aviso:p.n+como});estado()}
  function chegou(id,d){const agora=Date.now();
   if(d.t==='oi'){const cid=String(d.cid||'').slice(0,40);if(fora.has(cid)){manda({t:'fora'},id);setTimeout(()=>pcDe(id)?.close(),400);return}
-   if(pessoas.has(id))return estado(id);const p={...limpaPessoa(d.p),cid,ac:String(d.ac||'').slice(0,16)};if(p.ac&&banC.has(p.ac)){manda({t:'fora'},id);setTimeout(()=>pcDe(id)?.close(),400);return}p.b=daVez(p.b,$('tema').value);for(const [i,x] of pessoas)if(x.cid===cid)pessoas.delete(i);if(!p.f&&p.b>=BASE&&ocupados().includes(p.b)){estado(id);return manda({t:'ocupado',b:p.b},id)}p.k=++conta;
+   if(pessoas.has(id))return estado(id);const p={...limpaPessoa(d.p),cid,ac:String(d.ac||'').slice(0,16)};if(p.ac&&banC.has(p.ac)){manda({t:'fora'},id);setTimeout(()=>pcDe(id)?.close(),400);return}p.b=daVez(p.b,$('tema').value);p.c%=NC;for(const [i,x] of pessoas)if(x.cid===cid)pessoas.delete(i);if(!p.f&&p.b>=BASE&&ocupados().includes(p.b)){estado(id);return manda({t:'ocupado',b:p.b},id)}p.k=++conta;
    const nomes=new Set([eu.n,...[...pessoas.values()].map(x=>x.n)]);if(nomes.has(p.n)){let k=2;while(nomes.has(p.n.slice(0,10)+' '+k))k++;p.n=p.n.slice(0,10)+' '+k}
    pessoas.set(id,p);const pc=pcDe(id);if(pc){pc.entrou=true;firme(pc)}for(const x of pessoas.values())if(x!==p)foto(x,id);foto(p);pinta();fala({aviso:p.n+' entrou'});manda({t:'dentro',k:p.k},id);X.entrou(id);return estado()}
   const p=pessoas.get(id);if(!p)return;const r=ritmo.get(id)||{m:[],p:0};ritmo.set(id,r);
-  if(d.t==='unico')return unico(id);if(d.t==='normal')return normal(id);if(d.t==='key')return motor?.postMessage({key:1});
+  if(d.t==='unico')return unico(id);if(d.t==='normal')return normal(id);if(d.t==='key')return chave(canais.get(id)?.cam||0);if(d.t==='desce'){const c=canais.get(id);return c&&performance.now()-c.desde>3000&&desce(c,'galera '+String(d.m||'').slice(0,30))}
   if(X.chegou(p,d,id)||J.chegou(p,d,id))return;
   if(d.t==='tchau'){const pc=pcDe(id);if(pc){pc.entrou=false;firme(pc)}return sai(id)}
   if(d.t==='saude')return saude(p,d,id);
@@ -109,7 +123,7 @@ function cabine(){
  async function fonte(id){if(canais.has(id))return totF;let n=0;(await pcDe(id)?.getStats())?.forEach(r=>{if(r.type==='media-source'&&r.kind==='video')n=r.frames||0});return n}
  // Compara os quadros que sairam daqui com os que chegaram na pessoa
  const sinal=(p,txt,cls)=>{p.txt=txt;p.cls=cls;if(p.sinal){p.sinal.textContent=txt;p.sinal.className=cls}};
- async function saude(p,d,id){const saiu=await fonte(id),ch=+d.rx||0,a=p.ult;p.ult={saiu,ch};p.visto=Date.now();if(!filme)return sinal(p,'esperando o filme','nada');if(!a)return sinal(p,'medindo','nada');const s=saiu-a.saiu,c=ch-a.ch;if(s<20)return sinal(p,'filme parado','nada');if(c<0)return;c<s*.7?sinal(p,'travando ('+Math.round(100*c/s)+'% dos quadros)','ruim'):sinal(p,'imagem boa','')}
+ async function saude(p,d,id){const saiu=await fonte(id),ch=+d.rx||0,a=p.ult;p.ult={saiu,ch};p.visto=Date.now();if(!filme)return sinal(p,'esperando o filme','nada');if(!a)return sinal(p,'medindo','nada');const s=saiu-a.saiu,c=ch-a.ch;if(s<20)return sinal(p,'filme parado','nada');if(c<0)return;const k=canais.get(id);if(k&&c<s*.4){if((p.mal=(p.mal||0)+1)>=4){p.mal=0;normal(id)}}else p.mal=0;c<s*.7?sinal(p,'travando ('+Math.round(100*c/s)+'% dos quadros)','ruim'):k?.cam===1?sinal(p,/pc lento/.test(k.porque||'')?'imagem leve, o PC está no limite':'imagem leve, a internet está fraca','nada'):sinal(p,'imagem boa','')}
  const some=()=>{$('pedido').hidden=true;document.title='Cabine'};
  let relP;function pausa(x){const m=x?+$('tempoP').value:0;pausado=x;volta=m?Date.now()+m*60000:0;some();clearInterval(relP);const rot=()=>{$('alterna').textContent=!pausado?'Avisar que pausei':volta?'Avisar que voltou ('+minSeg(volta-Date.now())+')':'Avisar que voltou';if(volta&&Date.now()>=volta){clearInterval(relP);if(pausado)plim(ac)}};rot();if(m)relP=setInterval(rot,500);$('tempoP').hidden=x||!filme;fala({aviso:x?m?'Intervalo de '+m+' minutos':'Pausado, já volta':'Voltou!'});estado()}
  // Contagem para o filme: todo mundo ve o relogio, e a imagem so aparece no zero
@@ -134,7 +148,7 @@ function cabine(){
   vdo.addEventListener('dataReceived',e=>{const d=e.detail.data;if(d&&d.cinema===1)chegou(e.detail.uuid,d)});
   vdo.addEventListener('dataChannelOpen',e=>estado(e.detail.uuid));vdo.addEventListener('peerDisconnected',e=>sai(e.detail.uuid));
   await vdo.connect();await vdo.joinRoom({room:ROOM,password:sala});
-  await vdo.publish(new MediaStream([mudoV,mudoA]),{streamID:ID,room:ROOM,password:sala,media:{video:{maxBitrate:$('q').value+'kbps'},audio:{maxBitrate:'192kbps'}}});
+  await vdo.publish(new MediaStream([mudoV,mudoA]),{streamID:ID,room:ROOM,password:sala,media:{video:{maxBitrate:taxaN()+'kbps'},audio:{maxBitrate:'192kbps'}}});
   $('dono').dataset.no='ar'}
  setInterval(()=>{for(const p of pessoas.values())if(p.visto&&Date.now()-p.visto>15000)sinal(p,'sem resposta','ruim')},5000);
  // Mini cabine: pedidos, pausa e conversa numa janelinha por cima do filme
@@ -161,13 +175,13 @@ function cabine(){
  certeza($('parar'),parar);addEventListener('beforeunload',e=>{if(filme)e.preventDefault()});
  setInterval(async()=>{if(await versaoNova())aviso(filme?'Saiu uma versão nova da página. Atualiza quando encerrar a sessão.':'Saiu uma versão nova da página. Aperta F5 para atualizar.')},180000);
  let antes=0,t0=performance.now();setInterval(async()=>{let b=0,q='',lim='';const fps=[];for(const pc of pcs){if(['closed','failed'].includes(pc.connectionState)){pcs.delete(pc);continue}(await pc.getStats()).forEach(r=>{if(r.type==='outbound-rtp'){b+=r.bytesSent;if(r.kind==='video'&&r.frameWidth){q=r.frameWidth+'x'+r.frameHeight;fps.push(r.framesPerSecond||0);if(r.qualityLimitationReason==='bandwidth')lim='internet no limite';else if(r.qualityLimitationReason==='cpu'&&!lim)lim='PC no limite'}}})}
-  const uF=totF-antF;antF=totF;if(filme&&canais.size){$('envio').textContent=modo+', '+Math.round(uF/((performance.now()-t0)/1000))+' quadros/s';q=''}
+  const uF=totF-antF;antF=totF;if(filme&&canais.size){const dt=performance.now()-t0,lv=[...canais.values()].filter(c=>c.cam).length;$('envio').textContent=modo+', '+Math.round(uF/(dt/1000))+' quadros/s, '+(env*8/dt/1000).toFixed(1).replace('.',',')+' Mbps no total'+(lv?' ('+lv+(lv===1?' pessoa':' pessoas')+' na imagem leve)':'');q=''}env=0
   const t=performance.now();if(filme&&q)$('envio').textContent=q+', '+(Math.max(0,b-antes)*8/(t-t0)/1000).toFixed(1).replace('.',',')+' Mbps no total, '+Math.round(Math.min(...fps))+' quadros/s'+(lim?' ('+lim+')':'');antes=b;t0=t;
   for(const id of [...pessoas.keys()]){const pc=pcDe(id);if(!pc||['closed','failed'].includes(pc.connectionState))sai(id)}},2000)}
 
 function plateia(){
  const v=$('filme');let noSaguao=true,vdo,est={nome:'',com:0,filme:false,pausado:false,gente:[]},dentro=false,expulso=false,ligado=false,janela=null,novas=0,ac,ganho,fonte;
- let eu;try{eu=JSON.parse(localStorage.eu)}catch{}eu=eu?limpaPessoa(eu):{n:'',b:Math.random()*BASE|0,c:Math.random()*CORES.length|0};const temaL=new URLSearchParams(location.search).get('tema');let tema=temaL??TEMA_ATUAL;const querB=eu.b;eu.b=daVez(eu.b,tema);const cid=sessionStorage.cid||(sessionStorage.cid=crypto.randomUUID());
+ let eu;try{eu=JSON.parse(localStorage.eu)}catch{}eu=eu?limpaPessoa(eu):{n:'',b:Math.random()*BASE|0,c:Math.random()*NC|0};const temaL=new URLSearchParams(location.search).get('tema');let tema=temaL??TEMA_ATUAL;eu.c%=NC;const querB=eu.b;eu.b=daVez(eu.b,tema);const cid=sessionStorage.cid||(sessionStorage.cid=crypto.randomUUID());
  $('texto').textContent='Escolhe seu bonequinho, senta no sofá e deixa a voz rolando na Sala 1.';$('entrada').hidden=false;$('apelido').value=eu.n==='Sem nome'?'':eu.n;
  const fotos=new Map(),comFoto=p=>({...p,f:p?.f||fotos.get(p?.k)||''});
  let meuK=0;const X=extrasGaleria({manda:d=>manda(d),eu:()=>eu,lugar:()=>meuK,aberta:()=>ligado&&dentro,mostraDepois:x=>{document.body.classList.toggle('avaliando',x);if(!x)mostra()}});const J=jogosGaleria({manda:d=>manda(d),vendo:()=>dentro&&!$('tela').hidden&&!est.pausado&&!contando(),ligado:()=>!!est.jg&&est.filme});const contando=()=>ligado&&est.com>Date.now();self.contaFilme=()=>contando()?est.com-Date.now():0;$('sairDepois').onclick=()=>{$('depois').hidden=true;document.body.classList.remove('avaliando');mostra()};
@@ -176,7 +190,7 @@ function plateia(){
  const rotP=()=>{const r=est.volta?est.volta-Date.now():0;$('pausado').textContent=!est.volta?'Pausado, já volta':r>0?'Intervalo, volta em '+minSeg(r):'Já vai voltar'};setInterval(()=>{if(est.pausado&&est.volta)rotP()},500);
  const senta=(l,onde='fila')=>{const f=$(onde);f.replaceChildren();const ps=l.map(comFoto).map(limpaPessoa).slice(0,12).map(p=>{const e=cria('div','pes'),g=cria('div','fig');g.innerHTML=boneco(p,false);if(p.b>=BASE&&!p.f){g.firstChild.classList.add('esp');e.classList.add('gr')}const n=cria('span','',p.n);n.style.color=CORES[p.c];e.append(n,g);return e});ps.splice(Math.ceil(ps.length/2),0,(()=>{const x=cria('div');x.innerHTML=unico($('tpip').innerHTML);return x.firstElementChild})());f.append(...ps)};
  const prova=()=>{[...$('escB').children,...$('escE').children].forEach(b=>{const i=+b.dataset.b;b.classList.toggle('on',i===eu.b);b.innerHTML=boneco({b:i,c:eu.c});b.setAttribute('aria-pressed',i===eu.b&&!eu.f);if(eu.f)b.classList.remove('on');const o=(est.ocup||[]).includes(i);b.disabled=o;b.title=BONECOS[i][0]+(o?' (já escolhido)':'')});$('semFoto').hidden=!eu.f;$('minhaFoto').textContent=eu.f?'Trocar a foto':'Usar uma foto minha';[...$('escC').children].forEach((b,i)=>{b.classList.toggle('on',i===eu.c);b.setAttribute('aria-pressed',i===eu.c)});senta([{...eu,n:$('apelido').value||'Você'}])};
- const fazB=()=>{$('escB').replaceChildren();$('escE').replaceChildren();BONECOS.forEach(([n],i)=>{if(daVez(i,tema)!==i)return;const b=cria('button');b.dataset.b=i;b.setAttribute('aria-label',n);b.title=n;b.onclick=()=>{eu.b=i;eu.f='';prova()};$(i<BASE?'escB':'escE').append(b)});$('esp').hidden=!TEMAS[tema];if(TEMAS[tema])$('espN').textContent='Especial da sessão: '+TEMAS[tema].nome};fazB();CORES.forEach((c,i)=>{const b=cria('button');b.style.background=c;b.setAttribute('aria-label','Cor '+(i+1));b.onclick=()=>{eu.c=i;prova()};$('escC').append(b)});
+ const fazB=()=>{$('escB').replaceChildren();$('escE').replaceChildren();BONECOS.forEach(([n],i)=>{if(daVez(i,tema)!==i)return;const b=cria('button');b.dataset.b=i;b.setAttribute('aria-label',n);b.title=n;b.onclick=()=>{eu.b=i;eu.f='';prova()};$(i<BASE?'escB':'escE').append(b)});$('esp').hidden=!TEMAS[tema];if(TEMAS[tema])$('espN').textContent='Especial da sessão: '+TEMAS[tema].nome};fazB();CORES.slice(0,NC).forEach((c,i)=>{const b=cria('button');b.style.background=c;b.setAttribute('aria-label','Cor '+(i+1));b.onclick=()=>{eu.c=i;prova()};$('escC').append(b)});
  $('minhaFoto').onclick=()=>$('arq').click();$('semFoto').onclick=()=>{eu.f='';prova()};
  // Corta no meio, reduz para 112 px e refaz a imagem (isso tambem apaga local e outros dados da foto)
  $('arq').onchange=()=>{const a=$('arq').files[0];$('arq').value='';if(a)corta(a)};const corta=async a=>{try{const i=await createImageBitmap(a),l=Math.min(i.width,i.height),c=document.createElement('canvas');c.width=c.height=112;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.fillStyle='#fff';x.fillRect(0,0,112,112);x.drawImage(i,(i.width-l)/2,(i.height-l)/2,l,l,0,0,112,112);let f='';for(const q of [.82,.7,.55,.4]){f=c.toDataURL('image/jpeg',q);if(fotoOk(f))break}if(!fotoOk(f))throw 0;eu.f=f;prova()}catch{$('texto').textContent='Não consegui abrir essa imagem. Tenta outra, em JPG ou PNG.'}};
@@ -191,13 +205,19 @@ function plateia(){
   $('titulo').textContent=est.nome||'Cinema';$('agora').textContent=est.nome;document.title=est.nome||'Cinema';$('quantos').textContent=est.gente.length===1?'1 pessoa na sala':est.gente.length+' pessoas na sala';
   $('texto').textContent=!ligado?'Procurando a sessão. Ela abre aqui sozinha.':est.filme?'Já vai aparecer...':'Você entrou. O filme aparece aqui assim que começar.';relogio();senta(est.gente.length?est.gente:[eu]);senta(est.gente,'filaF');if(passa&&v.paused)v.play().catch(()=>{v.muted=true;v.play()})}
  // Recebe o video unico (Chrome e Edge); se nao der, fica no jeito normal
- let motor,trilha,quadros=0;const sabe=self.MediaStreamTrackGenerator&&self.VideoDecoder;
- function novoVideo(ch){motor?.terminate();motor=new Worker('motor.js?v='+VERSAO);trilha=new MediaStreamTrackGenerator({kind:'video'});const w=trilha.writable;motor.postMessage({tela:w},[w]);let pronto=false;ch.binaryType='arraybuffer';
-  motor.onmessage=e=>{const m=e.data;if(m.conta)self.contaMotor=m.conta;if(m.total!=null)self.totalRx=m.total;if(m.erro){console.warn('motor',m.erro);if(++quadros>4)manda({t:'normal'});else manda({t:'key'})}};
-  ch.onmessage=e=>{motor.postMessage(e.data,[e.data]);if(!pronto){pronto=true;const som=v.srcObject?v.srcObject.getAudioTracks():[];v.srcObject=new MediaStream([...som,trilha]);if(fonte){fonte.disconnect();fonte=null}volume();mostra();v.play().catch(()=>{})}};
-  for(const pc of pcs)for(const r of pc.getReceivers())if(r.track.kind==='audio')try{r.jitterBufferTarget=350}catch{}}
+ let motor=null,trilha,chF=null,normalV=null,erros=0,alvo=120,calmo=0,nasceu=0,pior=0;const sabe=self.MediaStreamTrackGenerator&&self.VideoDecoder;
+ const poeV=t=>{const som=v.srcObject?v.srcObject.getAudioTracks():[];v.srcObject=new MediaStream([...som,t]);if(fonte){fonte.disconnect();fonte=null}volume();mostra();v.play().catch(()=>{})};
+ // A espera e a mesma para som e imagem: sobe na hora em que a rede engasga e desce aos poucos quando acalma
+ const espera=()=>{for(const pc of pcs)for(const r of pc.getReceivers())if(r.track.kind==='audio')try{r.jitterBufferTarget=motor?alvo:null}catch{}motor?.postMessage({alvo})};
+ const MINE=80,MAXE=1500;let semQ=true;function acerta(r){if(!r.n){semQ=true;return}if(semQ){semQ=false;nasceu=performance.now()}if(r.precisa==null||r.n<5||performance.now()-nasceu<2500)return;const q=Math.max(MINE,Math.min(MAXE,r.precisa+35));if(q>alvo){alvo=Math.round(Math.min(MAXE,q+25,alvo+250));calmo=0;espera()}else if(q<alvo-25){if(++calmo>=10){calmo=6;alvo=Math.round(Math.max(q,alvo*(alvo>400?.7:.85)));espera()}}else calmo=0;
+  if(r.precisa>500){if(++pior>=2){pior=0;manda({t:'desce',m:'atraso '+Math.round(r.precisa)})}}else pior=0}
+ function voltaNormal(){motor?.terminate();motor=null;chF=null;espera();if(normalV)poeV(normalV)}
+ function novoVideo(ch){motor?.terminate();motor=new Worker('motor.js?v='+VERSAO);chF=ch;erros=0;alvo=120;calmo=0;nasceu=performance.now();trilha=new MediaStreamTrackGenerator({kind:'video'});const w=trilha.writable;motor.postMessage({tela:w},[w]);let pronto=false;ch.binaryType='arraybuffer';
+  const eu=motor;motor.onmessage=e=>{if(motor!==eu)return;const m=e.data;if(m.total!=null)self.totalRx=m.total;if(m.ritmo)acerta(self.ritmoV=m.ritmo);if(m.cam!=null){if(self.camV!=null&&self.camV!==m.cam){semQ=true;if(alvo>300){alvo=300;espera()}}self.camV=m.cam;erros=0}if(m.lento)manda({t:'desce',m:'pc lento'});if(m.erro){console.warn('motor',m.erro);if(++erros>4)manda({t:'normal'});else manda({t:'key'})}};
+  ch.onmessage=e=>{if(motor!==eu)return;eu.postMessage(e.data,[e.data]);if(!pronto){pronto=true;poeV(trilha)}};ch.onclose=()=>{if(chF===ch)voltaNormal()};espera()}
+ self.medeV=()=>({alvo,som:Math.round(self.somFila||0),cam:self.camV,...self.ritmoV});
  // Casa a imagem com o som: mede quanto o som espera na fila e segura a imagem o mesmo tanto
- let fj=0,fc=0;setInterval(async()=>{if(!motor)return;for(const pc of pcs){if(pc.connectionState!=='connected')continue;(await pc.getStats()).forEach(r=>{if(r.type==='inbound-rtp'&&r.kind==='audio'){const j=r.jitterBufferDelay||0,c=r.jitterBufferEmittedCount||0;if(c>fc&&fc)motor.postMessage({som:self.somFila=(j-fj)/(c-fc)*1000});fj=j;fc=c}})}},1000);
+ let fj=0,fc=0;setInterval(async()=>{if(!motor)return;let som=null;for(const pc of pcs){if(pc.connectionState!=='connected')continue;(await pc.getStats()).forEach(r=>{if(r.type==='inbound-rtp'&&r.kind==='audio'){const j=r.jitterBufferDelay||0,c=r.jitterBufferEmittedCount||0;if(c>fc&&fc)som=self.somFila=(j-fj)/(c-fc)*1000;fj=j;fc=c}})}motor?.postMessage({som})},1000);
  const pedir=async()=>{if(!vdo||expulso)return;try{vdo.stopViewing(ID)}catch{}try{await vdo.view(ID,{audio:true,video:true})}catch{}};
  async function recebidos(){if(motor){motor.postMessage({total:1});await new Promise(r=>setTimeout(r,150));return self.totalRx||0}let n=0;for(const pc of pcs)if(pc.connectionState==='connected')(await pc.getStats()).forEach(r=>{if(r.type==='inbound-rtp'&&r.kind==='video')n=r.framesDecoded||0});return n}
  const vivo=()=>[...pcs].some(p=>['new','connected','connecting','disconnected'].includes(p.connectionState));
@@ -220,7 +240,7 @@ function plateia(){
  $('play').onclick=()=>{vai(false);if(jaFoi)$('entrar').click()};$('volta').onclick=()=>vai(true);pintaProg();document.addEventListener('agenda',saguao);setInterval(()=>{if(noSaguao){pintaProg();saguao()}},30000);
  let abriu=false;async function conecta(){if(abriu)return;abriu=true;
   vdo=novo();
-  vdo.addEventListener('track',e=>{const t=e.detail.track;if(t.kind==='video'&&motor)return mostra();if(!v.srcObject)v.srcObject=new MediaStream();const s=v.srcObject;s.getTracks().filter(x=>x.kind===t.kind&&x!==t).forEach(x=>s.removeTrack(x));s.addTrack(t);if(t.kind==='audio'){if(fonte){fonte.disconnect();fonte=null}volume()}mostra()});
+  vdo.addEventListener('track',e=>{const t=e.detail.track;if(t.kind==='video'){normalV=t;if(motor)return mostra()}if(!v.srcObject)v.srcObject=new MediaStream();const s=v.srcObject;s.getTracks().filter(x=>x.kind===t.kind&&x!==t).forEach(x=>s.removeTrack(x));s.addTrack(t);if(t.kind==='audio'){if(fonte){fonte.disconnect();fonte=null}volume()}mostra()});
   vdo.addEventListener('channelOpen',e=>{if(/filme/.test(e.detail.label)&&sabe)novoVideo(e.detail.channel)});
   vdo.addEventListener('dataChannelOpen',()=>{oi();});
   vdo.addEventListener('peerDisconnected',()=>{ligado=false;mostra();saguao()});
