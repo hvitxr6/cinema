@@ -16,10 +16,11 @@ const BONECOS=[
 const CORES=['#E8404A','#F08A3C','#F0C56E','#5BB974','#3FB3B3','#5A9BE8','#9A7BE0','#E07BB0','#FFFFFF'];
 // o branco e so do dono: o servidor confere, o sorteio nao cai nele e a cabine nao aceita de convidado
 const NC=CORES.length-1,BRANCO=NC;
-const limpaPessoa=p=>({n:String(p?.n??'').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g,'').trim().slice(0,12)||'Sem nome',b:Math.abs(p?.b|0)%BONECOS.length,c:Math.abs(p?.c|0)%CORES.length,f:fotoOk(p?.f)?p.f:''});
+const qualB=b=>{b=Math.abs(b|0)%BONECOS.length;return BONECOS[b]?b:b%12};
+const limpaPessoa=p=>({n:String(p?.n??'').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g,'').trim().slice(0,12)||'Sem nome',b:qualB(p?.b),c:Math.abs(p?.c|0)%CORES.length,f:fotoOk(p?.f)?p.f:''});
 // So imagem pequena, feita aqui mesmo pelo navegador da pessoa
 const fotoOk=f=>typeof f==='string'&&f.length<16000&&/^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(f);
 let _uid=0;const unico=s=>{if(!s.includes('url(#'))return s;const u='_'+(++_uid);return s.replace(/(id="|url\(#)(\w+)/g,(m,a,b)=>a+b+u)}; // cada desenho com seus proprios recortes
 // alem da foto pequena, aceita a foto do perfil guardada no proprio site
 const caraOk=f=>typeof f==='string'&&/^\/api\/cara\/[0-9a-f]{16}\?[0-9a-z]+$/.test(f);
-const boneco=(p,disco=true)=>p.f&&(fotoOk(p.f)||caraOk(p.f))?`<img class="bon foto" alt="" src="${p.f}" style="border-color:${CORES[p.c]}">`:`<svg viewBox="0 0 100 100" class="bon${disco?' disco':''}${p.c===BRANCO?' br':''}" aria-hidden="true">${disco?`<rect width="100" height="100" fill="${CORES[p.c]}"/><g transform="${BONECOS[p.b][3]||'translate(5 13) scale(.9)'}">`:`<g transform="${BONECOS[p.b][2]||''}">`}${unico(BONECOS[p.b][1])}</g></svg>`;
+const boneco=(p,disco=true)=>p.f&&(fotoOk(p.f)||caraOk(p.f))?`<img class="bon foto" alt="" src="${p.f}" style="border-color:${CORES[p.c]}">`:`<svg viewBox="0 0 100 100" class="bon${disco?' disco':''}${p.c===BRANCO?' br':''}" aria-hidden="true">${disco?`<rect width="100" height="100" fill="${CORES[p.c]}"/><g transform="${(BONECOS[p.b]||BONECOS[0])[3]||'translate(5 13) scale(.9)'}">`:`<g transform="${BONECOS[p.b][2]||''}">`}${unico(BONECOS[p.b][1])}</g></svg>`;
