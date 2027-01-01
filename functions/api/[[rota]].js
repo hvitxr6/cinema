@@ -46,13 +46,36 @@ async function ingressos(req,db,eu){
  for(const t of l)q.push(db.prepare('INSERT INTO ingressos VALUES (?,?,?,?,?) ON CONFLICT(pessoa,sessao) DO UPDATE SET dados=excluded.dados,mudou=excluded.mudou').bind([...crypto.getRandomValues(new Uint8Array(8))].map(x=>'abcdefghjkmnpqrstuvwxyz23456789'[x%31]).join(''),eu.id,t.id,JSON.stringify(t),a));
  for(let i=0;i<q.length;i+=50)await db.batch(q.slice(i,i+50));return ingressos(new Request(req.url),db,eu)}
 
-// Roleta: a lista e o sorteio sao um so para o servidor inteiro
-async function roleta(req,db,eu){const le=async()=>{try{const d=JSON.parse(await conf(db,'roleta'));return {itens:d.itens||[],giro:d.giro||null}}catch{return {itens:[],giro:null}}},manda=d=>json({...d,giro:d.giro&&{...d.giro,ha:Date.now()-d.giro.quando}});
- const d=await le();if(req.method==='GET')return manda(d);const o=JSON.parse((await req.text()).slice(0,2000)),nome=texto(o.nome,40).replace(/\s+/g,' ');
- if(d.giro&&Date.now()-d.giro.quando<6000)return manda(d); // enquanto gira, ninguem mexe
- if(o.op==='poe'&&nome&&d.itens.length<24&&!d.itens.some(x=>x.toLowerCase()===nome.toLowerCase()))d.itens.push(nome);else if(o.op==='tira')d.itens=d.itens.filter(x=>x!==nome);
- else if(o.op==='gira'&&d.itens.length>1){const lim=Math.floor(2**32/d.itens.length)*d.itens.length;let r;do r=crypto.getRandomValues(new Uint32Array(1))[0];while(r>=lim);d.giro={id:Date.now().toString(36)+sorte(2),ganhou:d.itens[r%d.itens.length],itens:[...d.itens],por:eu.nome.slice(0,20),quando:Date.now()}}else return manda(d);
- await db.prepare('INSERT OR REPLACE INTO config VALUES (?,?)').bind('roleta',JSON.stringify(d)).run();return manda(d)}
+// Roletas: listas e sorteios do servidor inteiro. O dono faz tudo; os outros so o que ele liberou (-1 = sem limite, 0 = nao pode)
+const MAXR=20,MAXI=500,FATIAS=24,igual=(a,b)=>a.toLowerCase()===b.toLowerCase();
+const sorteia=n=>{const lim=Math.floor(2**32/n)*n;let r;do r=crypto.getRandomValues(new Uint32Array(1))[0];while(r>=lim);return r%n};
+async function roletas(req,db,eu){const dono=eu.id===await conf(db,'dono');
+ const estado=async(erro='',sabe='')=>{const [a,b,c]=await db.batch([db.prepare('SELECT id,nome,temp,dados FROM roletas ORDER BY temp DESC,criada'),db.prepare('SELECT gira,poe FROM passes WHERE pessoa=?').bind(eu.id),db.prepare('SELECT p.id,p.nome,coalesce(s.gira,0) gira,coalesce(s.poe,0) poe FROM pessoas p LEFT JOIN passes s ON s.pessoa=p.id WHERE p.id<>? ORDER BY p.nome LIMIT 200').bind(dono?eu.id:'')]);
+  const meu=b.results[0]||{gira:0,poe:0},d={rol:a.results.map(r=>({id:r.id,nome:r.nome,temp:!!r.temp,...JSON.parse(r.dados)})),eu:dono?{dono,gira:-1,poe:-1}:{dono,...meu}};if(dono)d.gente=c.results;
+  const v=(await resumo(JSON.stringify(d))).slice(0,16);if(v===sabe&&!erro)return json({mesmo:true,v});for(const r of d.rol)if(r.giro)r.giro.ha=Date.now()-r.giro.quando;return json({...d,v,erro})};
+ if(req.method==='GET')return estado('',new URL(req.url).searchParams.get('v'));
+ const t=await req.text();if(t.length>80000)return estado('grande');const o=JSON.parse(t),nome=texto(o.nome,60).replace(/\s+/g,' '),filmes=l=>{const v=new Set();return (Array.isArray(l)?l:[]).slice(0,MAXI*2).map(x=>texto(x,60).replace(/\s+/g,' ')).filter(x=>x&&!v.has(x.toLowerCase())&&v.add(x.toLowerCase()))};
+ if(!dono&&!['gira','poe'].includes(o.op))return estado('permissao');
+ if(o.op==='passe'){const n=v=>Math.max(-1,Math.min(99,Math.trunc(+v)||0));await db.prepare('INSERT INTO passes SELECT id,?,? FROM pessoas WHERE id=? ON CONFLICT(pessoa) DO UPDATE SET gira=excluded.gira,poe=excluded.poe').bind(n(o.gira),n(o.poe),texto(o.pessoa,24)).run();return estado()}
+ if(o.op==='nova'){if(!nome)return estado('nome');const r=await db.prepare('INSERT INTO roletas SELECT ?,?,?,?,? WHERE (SELECT count(*) FROM roletas)<?').bind(sorte(5),nome.slice(0,30),o.temp?1:0,JSON.stringify({itens:filmes(o.poe).slice(0,MAXI),giro:null}),Date.now(),MAXR).run();return estado(r.meta.changes?'':'muitas')}
+ const id=texto(o.id,24);
+ if(o.op==='apaga'){const r=await db.prepare('DELETE FROM roletas WHERE id=? AND (SELECT count(*) FROM roletas)>1').bind(id).run();return estado(r.meta.changes?'':'ultima')}
+ // so grava se ninguem mexeu no meio; se mexeu, le de novo e refaz
+ for(let k=0;k<6;k++){const r=await db.prepare('SELECT nome,dados FROM roletas WHERE id=?').bind(id).first();if(!r)return estado('sumiu');const d=JSON.parse(r.dados);let nm=r.nome,gasta='';
+  if(d.giro&&Date.now()-d.giro.quando<6000)return estado('girando');
+  if(o.op==='poe'){if(!nome)return estado('nome');if(d.itens.some(x=>igual(x,nome)))return estado('repetido');if(d.itens.length>=MAXI)return estado('cheia');d.itens.push(nome);gasta='poe'}
+  else if(o.op==='tira')d.itens=d.itens.filter(x=>x!==nome);
+  else if(o.op==='lista'){const sai=new Set(filmes(o.tira).map(x=>x.toLowerCase()));d.itens=d.itens.filter(x=>!sai.has(x.toLowerCase()));const ja=new Set(d.itens.map(x=>x.toLowerCase()));for(const x of filmes(o.poe))if(!ja.has(x.toLowerCase()))d.itens.push(x);if(d.itens.length>MAXI)return estado('cheia');if(nome)nm=nome.slice(0,30)}
+  else if(o.op==='gira'){const n=d.itens.length;if(n<2)return estado('poucos');const g=sorteia(n),ganhou=d.itens[g];let fatia=d.itens;
+   // todos concorrem; a roda so desenha 24, sempre com o sorteado no meio deles
+   if(n>FATIAS){const s=new Set([g]);while(s.size<FATIAS)s.add(sorteia(n));fatia=[...s].sort((a,b)=>a-b).map(i=>d.itens[i])}
+   d.giro={id:Date.now().toString(36)+sorte(4),ganhou,itens:fatia,de:n,por:eu.nome.slice(0,20),quando:Date.now()};gasta='gira'}
+  else return estado();
+  const novo=JSON.stringify(d);
+  if(dono||!gasta){const q=await db.prepare('UPDATE roletas SET nome=?,dados=? WHERE id=? AND dados=?').bind(nm,novo,id,r.dados).run();if(q.meta.changes)return estado();continue}
+  const c=gasta==='gira'?'gira':'poe',[q]=await db.batch([db.prepare(`UPDATE roletas SET dados=? WHERE id=? AND dados=? AND coalesce((SELECT ${c} FROM passes WHERE pessoa=?),0)<>0`).bind(novo,id,r.dados,eu.id),db.prepare(`UPDATE passes SET ${c}=${c}-1 WHERE pessoa=? AND ${c}>0 AND EXISTS(SELECT 1 FROM roletas WHERE id=? AND dados=?)`).bind(eu.id,id,novo)]);
+  if(q.meta.changes)return estado();const p=await db.prepare(`SELECT ${c} n FROM passes WHERE pessoa=?`).bind(eu.id).first();if(!p?.n)return estado('permissao')}
+ return estado('ocupada')}
 
 export async function onRequest(ctx){const {request:req,env,params}=ctx,rota=(params.rota||[]).join('/'),m=req.method,db=env.DB;
  try{
@@ -68,8 +91,8 @@ export async function onRequest(ctx){const {request:req,env,params}=ctx,rota=(pa
   if(rota==='foto'&&m==='GET'){if(!eu.foto||!eu.foto.startsWith('https://cdn.discordapp.com/'))return json({erro:'sem foto'},404);const r=await fetch(eu.foto);if(!r.ok||!/^image\//.test(r.headers.get('content-type')||''))return json({erro:'sem foto'},404);return new Response(r.body,{headers:{'content-type':r.headers.get('content-type'),'cache-control':'private, max-age=3600','x-content-type-options':'nosniff'}})}
   if(rota==='ingressos'&&(m==='GET'||m==='PUT'))return await ingressos(req,db,eu);
   if(rota==='agora'&&m==='POST'){const o=JSON.parse((await req.text()).slice(0,1000)),a=Date.now();await db.prepare('INSERT OR REPLACE INTO config VALUES (?,?)').bind('agora',JSON.stringify({filme:!!o.filme,nome:texto(o.nome,80),pausado:!!o.pausado,turma:Math.max(0,Math.min(99,o.turma|0)),ini:Math.max(a-864e5,Math.min(a,+o.ini||a)),quando:a})).run();return json({ok:true})}
-  if(rota==='roleta'&&(m==='GET'||m==='POST'))return await roleta(req,db,eu);
+  if(rota==='roletas'&&(m==='GET'||m==='POST'))return await roletas(req,db,eu);
   if(rota==='sair'&&m==='POST'){await db.prepare('DELETE FROM sessoes WHERE hash=?').bind(await resumo(cookie(req,'__Host-gato'))).run();return json({ok:true},200,{'set-cookie':poe('__Host-gato','',0)})}
-  if(rota==='conta'&&m==='DELETE'){await db.batch(['ingressos','sessoes'].map(t=>db.prepare(`DELETE FROM ${t} WHERE pessoa=?`).bind(eu.id)).concat(db.prepare('DELETE FROM pessoas WHERE id=?').bind(eu.id)));return json({ok:true},200,{'set-cookie':poe('__Host-gato','',0)})}
+  if(rota==='conta'&&m==='DELETE'){await db.batch(['ingressos','sessoes','passes'].map(t=>db.prepare(`DELETE FROM ${t} WHERE pessoa=?`).bind(eu.id)).concat(db.prepare('DELETE FROM pessoas WHERE id=?').bind(eu.id)));return json({ok:true},200,{'set-cookie':poe('__Host-gato','',0)})}
   return json({erro:'nao existe'},404)
  }catch(e){console.log('erro',rota,e.message);return rota==='volta'?vai(SITE+'/?login=erro'):json({erro:'falhou'},500)}}
