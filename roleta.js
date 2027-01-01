@@ -1,5 +1,5 @@
 // Roletas da home. Com login, as listas e os sorteios sao os mesmos para todo mundo; sem login, ficam so neste navegador.
-const COR_R=[['#B3242F','#FFF0DA'],['#FFF0DA','#3A101C'],['#6E1822','#FFF0DA'],['#F0C56E','#3A101C']],FATIAS=24,MAXT=2000;
+const COR_R=[['#B3242F','#FFF0DA'],['#FFF0DA','#3A101C'],['#6E1822','#FFF0DA'],['#F0C56E','#3A101C']],FATIAS=24,MAXT=2000,ESPERA=4500,GIRO=5600;
 const ERRO_R={permissao:'O dono ainda não liberou isso para você.',repetido:'Esse já está na roleta.',cheia:'Cabem 2.000 títulos em cada roleta.',girando:'Espera a roleta parar e tenta de novo.',poucos:'Põe pelo menos dois títulos.',nome:'Falta o nome.',muitas:'Cabem 20 roletas. Apaga uma antes.',ultima:'Precisa sobrar pelo menos uma roleta.',sumiu:'Essa roleta foi apagada.',ocupada:'Muita gente mexendo. Tenta de novo.',grande:'Essa lista é grande demais.'};
 // Repetido fica com a primeira grafia
 const unicos=l=>{const v=new Set();return l.filter(x=>!v.has(x.toLowerCase())&&v.add(x.toLowerCase()))};
@@ -10,6 +10,15 @@ const leTxt=b=>{const u=new Uint8Array(b);if(u[0]===0xFF&&u[1]===0xFE)return new
 function iniciaRoleta(){const q=i=>document.getElementById(i),E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e},B=(x,c,f)=>{const b=E('button',c,x);b.type='button';b.onclick=f;return b};
  const cx=q('roleta');if(!cx)return;const calma=matchMedia('(prefers-reduced-motion: reduce)').matches,vistos=new Map();let est={rol:[],eu:{dono:true,gira:-1,poe:-1}},sel=sessionStorage.roletaSel||'',ang=0,rodando=false,junto=false,ult='',ver='',feita='',primeira=true;
  const pega=()=>{try{const a=JSON.parse(localStorage.roletas);if(a.length)return a}catch{}let v={};try{v=JSON.parse(localStorage.roleta)||{}}catch{}return [{id:'filmes',nome:'Filmes',temp:false,itens:v.itens||[],giro:null}]};
+ // Palco: a roda vai para o centro, grande, e todo mundo gira no mesmo instante
+ const pal=q('rPalco'),vaga=document.createComment('roda'),vagaR=document.createComment('resultado');let fechaP,mov=null,contaT;
+ const voa=(de,volta)=>{const d=q('rDisco');if(calma||!d.animate||!de.width)return Promise.resolve();const a=d.getBoundingClientRect(),k=[{transform:`translate(${de.x+de.width/2-a.x-a.width/2}px,${de.y+de.height/2-a.y-a.height/2}px) scale(${de.width/a.width})`},{transform:'none'}];return d.animate(k,{duration:volta?450:650,easing:'cubic-bezier(.2,.8,.2,1)'}).finished.catch(()=>{})};
+ const sobePalco=nome=>{clearTimeout(fechaP);q('rpN').textContent=nome;if(pal.open||document.querySelector('dialog[open]')||!cx.offsetParent&&!q('espera')?.offsetParent)return;const d=q('rDisco'),de=d.querySelector('svg').getBoundingClientRect();cx.style.minHeight=cx.offsetHeight+'px';d.replaceWith(vaga);q('rRes').replaceWith(vagaR);q('rpD').append(d);q('rpR').append(q('rRes')||resEl);pal.showModal();voa(de)};
+ const resEl=q('rRes');
+ const descePalco=()=>{clearTimeout(fechaP);if(!vaga.parentNode)return;const d=q('rDisco'),de=d.querySelector('svg').getBoundingClientRect();if(pal.open)pal.close();vaga.replaceWith(d);vagaR.replaceWith(resEl);cx.style.minHeight='';voa(de,true);mexe()};
+ pal.addEventListener('close',descePalco);q('rpX').onclick=()=>pal.close();pal.onclick=e=>{if(e.target===pal)pal.close()};
+ // a volta depende so do relogio: quem chega no meio, ou muda a roda de lugar, continua do ponto certo
+ const mexe=()=>{if(!mov)return;const gi=q('rGira'),t=(performance.now()-mov.t0-ESPERA)/1000;gi.style.transition='none';if(calma)return;gi.style.transform=`rotate(${mov.de}deg)`;gi.getBoundingClientRect();gi.style.transition=`transform ${GIRO/1000}s cubic-bezier(.12,.62,.08,1) ${(-t).toFixed(3)}s`;gi.style.transform=`rotate(${mov.ate}deg)`};
  const atual=()=>est.rol.find(r=>r.id===sel)||est.rol.find(r=>!r.temp)||est.rol[0]||{id:'',nome:'',itens:[],giro:null};
  const pt=(a,r)=>[(Math.sin(a)*r).toFixed(2),(-Math.cos(a)*r).toFixed(2)];
  const amostra=l=>l.length<=FATIAS?l:Array.from({length:FATIAS},(_,i)=>l[Math.floor(i*l.length/FATIAS)]);
@@ -26,17 +35,18 @@ function iniciaRoleta(){const q=i=>document.getElementById(i),E=(t,c,x)=>{const 
   q('rTodos').textContent=r.itens.length>FATIAS?'Todos os '+r.itens.length+' concorrem. A roda mostra '+FATIAS+'.':'';q('rJunto').textContent=(junto?'Todo mundo vê a mesma roleta.':'Entra com o Discord para girar junto com a galera.');q('rPode').textContent=p.join(' ')}
  function resultado(r){const g=r.giro,x=q('rRes');x.replaceChildren();if(!g)return;x.append(E('small','',g.por?g.por+' girou e deu':'Deu'),E('strong','',g.ganhou));if(!est.eu.dono)return;const a=E('div','rAcao');
   if(r.itens.includes(g.ganhou))a.append(B('Tirar da roleta','',()=>faz({op:'tira',nome:g.ganhou})));
-  if(r.temp)a.append(B('Encerrar temporária','',()=>faz({op:'apaga'})));else a.append(B('É franquia? Abrir roleta','',()=>{abreEd();nova(true,g.ganhou)}));x.append(a)}
+  if(r.temp)a.append(B('Encerrar temporária','',()=>faz({op:'apaga'})));else a.append(B('É franquia? Abrir roleta','',()=>{if(pal.open)pal.close();abreEd();nova(true,g.ganhou)}));x.append(a)}
  function mostra(){const r=atual(),gi=q('rGira');sel=r.id;if(r.giro){roda(r,false);return}desenha(amostra(r.itens));ang=0;gi.style.transition='none';gi.style.transform='rotate(0deg)';resultado(r);lista()}
  function roda(r,anima){const g=r.giro;vistos.set(r.id,g.id);const n=g.itens.length,i=g.itens.indexOf(g.ganhou),f=360/n;desenha(g.itens);
   // para no meio do pedaco, com uma folga que e a mesma para todos
   const folga=((parseInt(g.id.slice(-4),36)%1000)/1000-.5)*f*.7,alvo=(360-(i*f+f/2+folga))%360,gi=q('rGira');
-  if(!anima||calma){gi.style.transition='none';ang=alvo;gi.style.transform=`rotate(${ang}deg)`;resultado(r);lista();return}
-  rodando=true;lista();q('rRes').replaceChildren(E('small','',g.por?g.por+' está girando':'Girando'));const base=Math.ceil(ang/360)*360;gi.getBoundingClientRect();ang=base+360*6+alvo;gi.style.transition='transform 5.6s cubic-bezier(.12,.62,.08,1)';gi.style.transform=`rotate(${ang}deg)`;cx.classList.add('rodando');
-  setTimeout(()=>{rodando=false;cx.classList.remove('rodando');resultado(atual());lista();if(q('rDisco').animate)q('rDisco').animate([{transform:'scale(1)'},{transform:'scale(1.045)'},{transform:'scale(1)'}],{duration:420,easing:'ease-out'})},5750)}
+  if(!anima){gi.style.transition='none';ang=alvo;gi.style.transform=`rotate(${ang}deg)`;resultado(r);lista();return}
+  rodando=true;sobePalco(r.nome);lista();const de=ang%360;ang=360*7+alvo;mov={de,ate:ang,t0:performance.now()-g.ha};mexe();const quem=g.por?g.por+' vai girar':'Vai girar';
+  const diz=()=>{const f=Math.ceil((ESPERA-(performance.now()-mov.t0))/1000);if(f>0)resEl.replaceChildren(E('small','',quem),E('strong','rpF',f));else{clearInterval(contaT);resEl.replaceChildren(E('small','',g.por?g.por+' está girando':'Girando'));cx.classList.add('rodando');pal.classList.add('rodando')}};clearInterval(contaT);contaT=setInterval(diz,150);diz();
+  setTimeout(()=>{clearInterval(contaT);if(calma)gi.style.transform=`rotate(${ang}deg)`;mov=null;rodando=false;cx.classList.remove('rodando');pal.classList.remove('rodando');resultado(atual());lista();fechaP=setTimeout(()=>{if(pal.open)pal.close()},12000);if(q('rDisco').animate)q('rDisco').animate([{transform:'scale(1)'},{transform:'scale(1.045)'},{transform:'scale(1)'}],{duration:420,easing:'ease-out'})},Math.max(0,ESPERA+GIRO+150-g.ha))}
  function chegou(d){if(d.mesmo||rodando)return;const antes=new Set(est.rol.map(r=>r.id)),era=primeira;primeira=false;est=d;ver=d.v||'';
   // giro novo ou temporaria nova puxa todo mundo para a mesma roleta
-  let gira=null;for(const r of d.rol)if(r.giro&&vistos.get(r.id)!==r.giro.id){vistos.set(r.id,r.giro.id);if(r.giro.ha<15000&&(!gira||r.giro.ha<gira.giro.ha))gira=r}
+  let gira=null;for(const r of d.rol)if(r.giro&&vistos.get(r.id)!==r.giro.id){vistos.set(r.id,r.giro.id);if(r.giro.ha<ESPERA+GIRO-600&&(!gira||r.giro.ha<gira.giro.ha))gira=r}
   const t=!era&&d.rol.find(r=>r.temp&&!antes.has(r.id));if(gira)sel=gira.id;else if(t)sel=t.id;
   const r=atual(),c=JSON.stringify([r.id,r.itens,r.giro&&r.giro.id]);if(gira)roda(r,true);else if(c!==ult)mostra();else lista();ult=c;if(q('rEd').open)pintaEd()}
  // sem login: mesmas regras, so que aqui
@@ -45,7 +55,7 @@ function iniciaRoleta(){const q=i=>document.getElementById(i),E=(t,c,x)=>{const 
   else if(o.op==='poe'){if(tem(r.itens,o.nome))erro='repetido';else if(r.itens.length>=MAXT)erro='cheia';else r.itens.push(o.nome)}else if(o.op==='tira')r.itens=r.itens.filter(x=>x!==o.nome);
   else if(o.op==='apaga'){if(rol.length<2)erro='ultima';else rol.splice(rol.indexOf(r),1)}
   else if(o.op==='lista'){r.itens=r.itens.filter(x=>!tem(o.tira,x));for(const x of o.poe)if(!tem(r.itens,x))r.itens.push(x);r.itens=r.itens.slice(0,MAXT);if(o.nome)r.nome=o.nome.slice(0,30)}
-  else if(o.op==='gira'){const n=r.itens.length,s=()=>crypto.getRandomValues(new Uint32Array(1))[0]%n,g=s();let f=r.itens;if(n>FATIAS){const c=new Set([g]);while(c.size<FATIAS)c.add(s());f=[...c].sort((a,b)=>a-b).map(i=>r.itens[i])}r.giro={id:Date.now().toString(36)+'0000',ganhou:r.itens[g],itens:f,de:n,por:''};ha=0}
+  else if(o.op==='gira'){const n=r.itens.length,s=()=>crypto.getRandomValues(new Uint32Array(1))[0]%n,g=s();let f=r.itens;if(n>FATIAS){const c=new Set([g]);while(c.size<FATIAS)c.add(s());f=[...c].sort((a,b)=>a-b).map(i=>r.itens[i])}r.giro={id:Date.now().toString(36)+'0000',ganhou:r.itens[g],itens:f,de:n,por:''};ha=ESPERA-900}
   localStorage.roletas=JSON.stringify(rol);return {rol:rol.map(x=>({...x,giro:x.giro&&{...x.giro,ha:x===r?ha:1e9}})),eu:{dono:true,gira:-1,poe:-1},erro}}
  async function faz(o){if(rodando)return 'girando';q('rErro').textContent='';let d;try{d=junto?await api('roletas',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:atual().id,...o})}):local({id:atual().id,...o})}catch{q('rErro').textContent=q('eErro').textContent='Não deu agora. Tenta de novo.';return 'falhou'}
   chegou(d);if(d.erro)q('rErro').textContent=q('eErro').textContent=ERRO_R[d.erro]||'Não deu agora. Tenta de novo.';return d.erro||''}
@@ -75,6 +85,6 @@ function iniciaRoleta(){const q=i=>document.getElementById(i),E=(t,c,x)=>{const 
   if(!ed.id){const antes=new Set(est.rol.map(r=>r.id)),er=await faz({op:'nova',nome,temp:q('eTemp').checked,poe:l}),n=est.rol.find(r=>!antes.has(r.id));if(!er&&n){sel=sessionStorage.roletaSel=n.id;mostra();if(n.temp&&n.itens.length>1)q('rEd').close();else{edita(n.id);q('eOk').textContent='Roleta criada.'}}}
   else{const k=x=>x.toLowerCase(),fica=new Set(l.map(k)),era=new Set(ed.base.map(k)),id=ed.id;if(!await faz({op:'lista',id,nome,poe:l.filter(x=>!era.has(k(x))),tira:ed.base.filter(x=>!fica.has(k(x)))})){edita(id);q('eOk').textContent='Salvo.'}}contaEd()};
  q('eApaga').onclick=async()=>{const b=q('eApaga');if(!b.dataset.c){b.dataset.c=1;b.textContent='Apagar mesmo?';setTimeout(solta,4000);return}solta();if(!await faz({op:'apaga',id:ed.id}))edita(atual().id)};
- const olha=async()=>{if(!junto||rodando||document.hidden||!cx.offsetParent)return;try{chegou(await api('roletas?v='+ver))}catch{}};
- document.addEventListener('conta',async()=>{junto=true;primeira=true;vistos.clear();await olha();setInterval(olha,5000)});document.addEventListener('visibilitychange',olha);
+ const olha=async()=>{if(!junto||rodando||document.hidden||!cx.offsetParent&&!q('espera')?.offsetParent)return;try{chegou(await api('roletas?v='+ver))}catch{}};
+ document.addEventListener('conta',async()=>{junto=true;primeira=true;vistos.clear();await olha();setInterval(olha,3500)});document.addEventListener('visibilitychange',olha);
  est.rol=pega();est.rol.forEach(r=>{if(r.giro)vistos.set(r.id,r.giro.id)});mostra();const r0=atual();ult=JSON.stringify([r0.id,r0.itens,r0.giro&&r0.giro.id]);primeira=false;cx.hidden=false}

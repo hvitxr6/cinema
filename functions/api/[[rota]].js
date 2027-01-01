@@ -64,7 +64,7 @@ async function roletas(req,db,eu){const dono=eu.id===await conf(db,'dono');
  const anota=async n=>{let l=[];try{l=JSON.parse(await conf(db,'saiu'))}catch{}const a=Date.now();l=[...l.filter(x=>x.n!==n&&a-x.q<60*864e5),{n,q:a}].slice(-40);await db.prepare('INSERT OR REPLACE INTO config VALUES (?,?)').bind('saiu',JSON.stringify(l)).run()};
  // so grava se ninguem mexeu no meio; se mexeu, le de novo e refaz
  for(let k=0;k<6;k++){const r=await db.prepare('SELECT nome,dados FROM roletas WHERE id=?').bind(id).first();if(!r)return estado('sumiu');const d=JSON.parse(r.dados);let nm=r.nome,gasta='';
-  if(d.giro&&Date.now()-d.giro.quando<6000)return estado('girando');
+  if(d.giro&&Date.now()-d.giro.quando<10200)return estado('girando');
   if(o.op==='poe'){if(!nome)return estado('nome');if(d.itens.some(x=>igual(x,nome)))return estado('repetido');if(d.itens.length>=MAXI)return estado('cheia');d.itens.push(nome);gasta='poe'}
   else if(o.op==='tira')d.itens=d.itens.filter(x=>x!==nome);
   else if(o.op==='lista'){const sai=new Set(filmes(o.tira).map(x=>x.toLowerCase()));d.itens=d.itens.filter(x=>!sai.has(x.toLowerCase()));const ja=new Set(d.itens.map(x=>x.toLowerCase()));for(const x of filmes(o.poe))if(!ja.has(x.toLowerCase()))d.itens.push(x);if(d.itens.length>MAXI)return estado('cheia');if(nome)nm=nome.slice(0,30)}
@@ -83,7 +83,7 @@ async function roletas(req,db,eu){const dono=eu.id===await conf(db,'dono');
 const CORES_A=['#F0C56E','#E8A15B','#7FB4E0','#E58A8F','#9CCB9A'];
 async function agenda(req,db,eu){const dono=!!eu&&eu.id===await conf(db,'dono'),fica=Date.now()-144e5;
  const estado=async(erro='',sabe='')=>{const [a,b]=await db.batch([db.prepare('SELECT id,titulo,info,dura,quando,cor,sinopse,generos,flyer FROM agenda WHERE quando IS NULL OR quando>? ORDER BY quando IS NULL,quando,criada LIMIT 60').bind(fica),db.prepare('SELECT v.sessao,v.pessoa,v.b,v.c,p.nome FROM vou v JOIN pessoas p ON p.id=v.pessoa ORDER BY v.quando LIMIT 2000')]);
-  const d={lista:a.results.map(s=>{const g=eu?b.results.filter(v=>v.sessao===s.id):[];return {...s,vao:g.map(v=>({n:v.nome,b:v.b,c:v.c})),eu:!!eu&&g.some(v=>v.pessoa===eu.id)}}),dono,logado:!!eu},v=(await resumo(JSON.stringify(d))).slice(0,16);return v===sabe&&!erro?json({mesmo:true,v}):json({...d,v,erro})};
+  const d={lista:a.results.map(s=>{const g=eu?b.results.filter(v=>v.sessao===s.id):[];return {...s,vao:g.map(v=>({n:v.nome,b:v.b,c:v.c,...(v.pessoa===eu.id?{eu:1}:{})})),eu:!!eu&&g.some(v=>v.pessoa===eu.id)}}),dono,logado:!!eu},v=(await resumo(JSON.stringify(d))).slice(0,16);return v===sabe&&!erro?json({mesmo:true,v}):json({...d,v,erro})};
  if(req.method==='GET')return estado('',new URL(req.url).searchParams.get('v'));if(!eu)return json({erro:'entre primeiro'},401);
  const t=await req.text();if(t.length>900000)return estado('grande');const o=JSON.parse(t),id=texto(o.id,24),n=x=>Math.min(99,Math.abs(x|0));
  if(o.op==='vou'){if(!o.vou)await db.prepare('DELETE FROM vou WHERE sessao=? AND pessoa=?').bind(id,eu.id).run();else{const r=await db.prepare('INSERT INTO vou SELECT id,?,?,?,? FROM agenda WHERE id=? AND quando>? ON CONFLICT(sessao,pessoa) DO UPDATE SET b=excluded.b,c=excluded.c').bind(eu.id,n(o.b),n(o.c),Date.now(),id,fica).run();if(!r.meta.changes)return estado('sumiu')}return estado()}
@@ -119,16 +119,17 @@ export async function onRequest(ctx){const {request:req,env,params}=ctx,rota=(pa
   // o programinha do dono le com um codigo proprio; a cabine, logada, avisa o que esta passando
   if(rota==='agora'&&m==='GET'){const c=(req.headers.get('authorization')||'').replace(/^Bearer /,''),h=await conf(db,'presenca');if(!h||!c||await resumo(c)!==h)return json({erro:'codigo'},401);let a;try{a=JSON.parse(await conf(db,'agora'))}catch{}return json(a&&a.filme&&a.dono!==false&&Date.now()-a.quando<100000?a:{filme:false})}
   if(rota.startsWith('flyer/')&&m==='GET'){const r=await db.prepare('SELECT img FROM flyers WHERE sessao=?').bind(rota.slice(6)).first();if(!r)return json({erro:'sem flyer'},404);return new Response(Uint8Array.from(atob(r.img),c=>c.charCodeAt(0)),{headers:{'content-type':'image/jpeg','cache-control':'public, max-age=604800','x-content-type-options':'nosniff'}})}
-  const eu=await quem(req,db);if(rota==='eu'&&m==='GET'){if(!eu)return json({eu:null});return json({eu:{nome:eu.nome,temFoto:!!eu.foto,dono:eu.id===await conf(db,'dono'),cabine:!!await pode(db,eu)},sala:await conf(db,'sala')})}
+  const eu=await quem(req,db);if(rota==='eu'&&m==='GET'){if(!eu)return json({eu:null});return json({eu:{nome:eu.nome,temFoto:!!eu.foto,dono:eu.id===await conf(db,'dono'),cabine:!!await pode(db,eu),boneco:await db.prepare('SELECT b,c FROM bonecos WHERE pessoa=?').bind(eu.id).first()},sala:await conf(db,'sala')})}
   if(rota==='agenda'&&(m==='GET'||m==='POST'))return await agenda(req,db,eu);
   if(!eu)return json({erro:'entre primeiro'},401);
   if(rota==='foto'&&m==='GET'){if(!eu.foto||!eu.foto.startsWith('https://cdn.discordapp.com/'))return json({erro:'sem foto'},404);const r=await fetch(eu.foto);if(!r.ok||!/^image\//.test(r.headers.get('content-type')||''))return json({erro:'sem foto'},404);return new Response(r.body,{headers:{'content-type':r.headers.get('content-type'),'cache-control':'private, max-age=3600','x-content-type-options':'nosniff'}})}
+  if(rota==='boneco'&&m==='POST'){const o=JSON.parse((await req.text()).slice(0,200)),n=x=>Math.min(99,Math.abs(x|0));await db.batch([db.prepare('INSERT OR REPLACE INTO bonecos VALUES (?,?,?)').bind(eu.id,n(o.b),n(o.c)),db.prepare('UPDATE vou SET b=?,c=? WHERE pessoa=?').bind(n(o.b),n(o.c),eu.id)]);return json({ok:true})}
   if(rota==='hall'&&m==='GET')return await hall(db);
   if(rota==='ingressos'&&(m==='GET'||m==='PUT'))return await ingressos(req,db,eu);
   if(rota==='cabine'&&m==='POST')return await cabine(req,db,eu);
   if(rota==='agora'&&m==='POST'){const pp=await pode(db,eu);if(!pp)return json({erro:'permissao'},403);const o=JSON.parse((await req.text()).slice(0,1000)),a=Date.now();await db.prepare('INSERT OR REPLACE INTO config VALUES (?,?)').bind('agora',JSON.stringify({dono:pp==='dono',filme:!!o.filme,nome:texto(o.nome,80),pausado:!!o.pausado,turma:Math.max(0,Math.min(99,o.turma|0)),ini:Math.max(a-864e5,Math.min(a,+o.ini||a)),quando:a})).run();return json({ok:true})}
   if(rota==='roletas'&&(m==='GET'||m==='POST'))return await roletas(req,db,eu);
   if(rota==='sair'&&m==='POST'){await db.prepare('DELETE FROM sessoes WHERE hash=?').bind(await resumo(cookie(req,'__Host-gato'))).run();return json({ok:true},200,{'set-cookie':poe('__Host-gato','',0)})}
-  if(rota==='conta'&&m==='DELETE'){await db.batch(['ingressos','sessoes','passes','vou'].map(t=>db.prepare(`DELETE FROM ${t} WHERE pessoa=?`).bind(eu.id)).concat(db.prepare('DELETE FROM pessoas WHERE id=?').bind(eu.id)));return json({ok:true},200,{'set-cookie':poe('__Host-gato','',0)})}
+  if(rota==='conta'&&m==='DELETE'){await db.batch(['ingressos','sessoes','passes','vou','bonecos'].map(t=>db.prepare(`DELETE FROM ${t} WHERE pessoa=?`).bind(eu.id)).concat(db.prepare('DELETE FROM pessoas WHERE id=?').bind(eu.id)));return json({ok:true},200,{'set-cookie':poe('__Host-gato','',0)})}
   return json({erro:'nao existe'},404)
  }catch(e){console.log('erro',rota,e.message);return rota==='volta'?vai(SITE+'/?login=erro'):json({erro:'falhou'},500)}}

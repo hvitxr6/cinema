@@ -2,7 +2,7 @@
 // Na cabine a home nao existe, entao nada disto roda
 const AGENDA={dono:false,logado:false,v:''};
 const ERRO_A={permissao:'Só o dono mexe na agenda.',titulo:'Falta o nome.',dia:'Esse dia já passou.',sumiu:'Essa sessão não está mais na agenda.',cheia:'A agenda está cheia. Apaga alguma antes.',grande:'Grande demais.'};
-if(!NA_CABINE){const q=i=>document.getElementById(i),B=(x,c,f)=>{const b=cria('button',c,x);b.type='button';b.onclick=f;return b};let indo=false,ed=null,tApaga;
+if(!NA_CABINE){const q=i=>document.getElementById(i),B=(x,c,f)=>{const b=document.createElement('button');b.className=c;b.textContent=x;b.type='button';b.onclick=f;return b};let indo=false,ed=null,tApaga;
  const mudou=()=>{pintaProg();document.dispatchEvent(new Event('agenda'));pintaVai();tique();if(q('agEd').open)pintaQuais();if(q('sobre').open)pintaSobre()};
  const chegou=d=>{if(d.mesmo)return;Object.assign(AGENDA,{dono:d.dono,logado:d.logado,v:d.v});PROGRAMACAO.splice(0,PROGRAMACAO.length,...d.lista.map(s=>({...s,ms:s.quando,quando:s.quando?new Date(s.quando).toISOString():null})));q('agEdita').hidden=!d.dono;mudou()};
  const manda=async o=>{if(indo)return 'indo';indo=true;try{const d=await api('agenda',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o)});chegou(d);return d.erro||''}catch{return 'falhou'}finally{indo=false}};
@@ -11,7 +11,14 @@ if(!NA_CABINE){const q=i=>document.getElementById(i),B=(x,c,f)=>{const b=cria('b
  const vou=async(p,botao)=>{botao.disabled=true;q('vaiE').textContent='';const e=await manda({op:'vou',id:p.id,vou:!p.eu,...meu()});if(e){q('vaiE').textContent=ERRO_A[e]||'Não deu agora. Tenta de novo.';botao.disabled=false}};
  // embaixo do telao: confirmar e ver quem vai
  function pintaVai(){const p=prox(),cx=q('vai');cx.hidden=!p||!AGENDA.logado||q('telao').dataset.estado!=='espera';if(cx.hidden)return;const b=q('vaiB');b.textContent=p.eu?'Presença confirmada':'Vou nessa';b.className=p.eu?'s':'';b.setAttribute('aria-pressed',!!p.eu);b.title=p.eu?'Clica para desmarcar':'';b.disabled=false;b.onclick=()=>vou(p,b);q('vaiS').hidden=!tem(p);q('vaiS').onclick=()=>sobre(p.id);
-  const g=q('vaiG');g.replaceChildren(...p.vao.slice(0,7).map(x=>{const f=figura({...x,f:''});f.title=x.n;return f}));q('vaiT').textContent=quemVai(p)}
+  const g=q('vaiG');g.replaceChildren(...p.vao.slice(0,7).map(x=>{const f=figura({...x,f:''});f.title=x.n;if(x.eu){f.classList.add('meuB');f.onclick=abreB;f.title='Trocar bonequinho'}return f}));q('vaiM').hidden=!p.eu;q('vaiT').textContent=quemVai(p)}
+ // trocar o bonequinho: vale aqui, no sofa e em outro aparelho com a mesma conta
+ let bn={b:0,c:0};const pintaB=()=>{q('bnV').innerHTML=boneco(bn);[...q('bnB').children].forEach((x,i)=>{x.innerHTML=boneco({b:i,c:bn.c});x.classList.toggle('on',i===bn.b);x.setAttribute('aria-pressed',i===bn.b)});[...q('bnC').children].forEach((x,i)=>{x.classList.toggle('on',i===bn.c);x.setAttribute('aria-pressed',i===bn.c)})};
+ BONECOS.slice(0,BASE).forEach(([n],i)=>{const b=B('','',()=>{bn.b=i;pintaB()});b.title=n;b.setAttribute('aria-label',n);q('bnB').append(b)});CORES.forEach((c,i)=>{const b=B('','',()=>{bn.c=i;pintaB()});b.style.background=c;b.setAttribute('aria-label','Cor '+(i+1));q('bnC').append(b)});
+ const guardaB=x=>{let a={};try{a=JSON.parse(localStorage.eu)||{}}catch{}localStorage.eu=JSON.stringify({...a,n:a.n||CONTA.eu.nome.slice(0,12),b:x.b,c:x.c});document.dispatchEvent(new Event('boneco'))};
+ const abreB=()=>{const m=meu();bn={b:m.b%BASE,c:m.c};q('bnE').textContent='';pintaB();q('bon').showModal()};q('vaiM').onclick=abreB;q('bnX').onclick=()=>q('bon').close();q('bon').onclick=e=>{if(e.target===q('bon'))q('bon').close()};
+ q('bnS').onclick=async()=>{q('bnS').disabled=true;try{await api('boneco',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(bn)});guardaB(bn);q('bon').close();await olha()}catch{q('bnE').textContent='Não salvou. Tenta de novo.'}q('bnS').disabled=false};
+ document.addEventListener('conta',()=>{const x=CONTA.eu.boneco;if(x&&!localStorage.eu)setTimeout(()=>guardaB(x),0)});
  const quemVai=p=>{const n=p.vao.length,nomes=p.vao.slice(0,3).map(x=>x.n.length>14?x.n.slice(0,13).trim()+'…':x.n);return !n?'Ninguém confirmou ainda':n===1?nomes[0]+' vai':n<=3?nomes.slice(0,-1).join(', ')+' e '+nomes.at(-1)+' vão':nomes.join(', ')+' e mais '+(n-3)};
  // cartao do filme
  const tem=p=>!!(p.sinopse||p.flyer||p.generos);let sb=null;
