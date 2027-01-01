@@ -29,7 +29,7 @@ const relo=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.flo
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=55;
+const VERSAO=56;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -240,6 +240,8 @@ function plateia(){
  function volume(){const x=+$('vol').value;$('volt').textContent=x+'%';localStorage.vol=x;const s=v.srcObject;if(x>100&&s?.getAudioTracks().length){if(!fonte){ac=ac||new AudioContext();ac.resume();fonte=ac.createMediaStreamSource(new MediaStream(s.getAudioTracks()));ganho=ac.createGain();const c=ac.createDynamicsCompressor();c.threshold.value=-6;c.ratio.value=12;fonte.connect(ganho).connect(c).connect(ac.destination)}ganho.gain.value=x/100;v.muted=true}
   else{if(fonte){fonte.disconnect();fonte=null}v.muted=false;v.volume=Math.min(1,x/100)}}
  $('vol').value=localStorage.vol||100;$('vol').oninput=volume;$('volt').textContent=$('vol').value+'%';
+ // volume num icone: abre a barrinha e a chave dos sons do site
+ {const vb=$('volB'),vp=$('volP'),pv=()=>{const x=+$('vol').value;vb.classList.toggle('mudo',!x);vb.classList.toggle('meio',x>0&&x<60);vb.title='Volume '+x+'%'};pv();$('vol').addEventListener('input',pv);vb.onclick=()=>{vp.hidden=!vp.hidden;vb.setAttribute('aria-expanded',!vp.hidden)};document.addEventListener('pointerdown',e=>{if(!vp.hidden&&!e.target.closest('.volC')){vp.hidden=true;vb.setAttribute('aria-expanded',false)}});$('somS').checked=localStorage.semSom!=='1';$('somS').onchange=()=>{localStorage.semSom=$('somS').checked?'':'1'}}
  // relogio do filme: por cima da tela, na espera e no telao da home
  let corria=false,ultS=99;const relogio=()=>{const on=contando();$('contaT').hidden=!on;if(on){const r=est.com-Date.now(),s=Math.ceil(r/1000),n=$('contaN');if(s<=10&&s>=1&&s!==ultS){ultS=s;self.som?.bip(s)}n.textContent=s<=10?s:minSeg(r);n.classList.toggle('fim',s<=10);n.style.setProperty('--g',360-(r%1000)*.36+'deg');$('contaF').textContent=est.nome;if(dentro&&$('tela').hidden)$('texto').textContent='O filme começa em '+minSeg(r)}if(on!==corria){corria=on;if(!on){if(ultS===1)self.som?.vai();ultS=99;self.contaFim=Date.now();est.com=0}if(noSaguao)saguao();else mostra()}};setInterval(relogio,100);
  function mostra(){if(!dentro||expulso)return;const passa=est.filme&&ligado&&!!v.srcObject;$('tela').hidden=!passa;$('espera').hidden=$('lobby').hidden=passa;$('pausado').hidden=!est.pausado;rotP();X.filme(est.filme);J.pinta();if(!est.filme)X.saiFilme();if(!passa&&janela)janela.close();if(!passa&&document.pictureInPictureElement===v)document.exitPictureInPicture().catch(()=>{});
@@ -343,7 +345,7 @@ function plateia(){
   w.addEventListener('pagehide',()=>{janela=null;$('tela').prepend(v);$('fora').hidden=true;rotulo(0);if(!$('tela').hidden)v.play().catch(()=>{})})}
  $('pip').onclick=async()=>{try{if(janela)return janela.close();if(document.pictureInPictureElement)return await document.exitPictureInPicture();if(DP)await propria();else{if(document.fullscreenElement)await document.exitFullscreen();await v.requestPictureInPicture()}if(document.fullscreenElement)document.exitFullscreen()}catch{$('pip').textContent='Não deu';setTimeout(()=>rotulo(0),2000)}};
  v.addEventListener('enterpictureinpicture',()=>rotulo(1));v.addEventListener('leavepictureinpicture',()=>{rotulo(0);if(!$('tela').hidden)v.play().catch(()=>{})});
- let h;const mexeu=()=>{$('tela').classList.remove('quieto');clearTimeout(h);h=setTimeout(()=>$('tela').classList.add('quieto'),TOQUE?4000:2500)};addEventListener('pointermove',mexeu);
+ let h;const mexeu=()=>{$('tela').classList.remove('quieto');clearTimeout(h);h=setTimeout(()=>{if(!$('reaCx').hidden||!$('papo').hidden||!$('volP').hidden||/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||''))return mexeu();$('tela').classList.add('quieto')},TOQUE?4000:2500)};addEventListener('pointermove',mexeu);addEventListener('keydown',mexeu);
  // dedo: o primeiro toque so mostra os controles; tocar no filme com eles a mostra esconde
  let acordou=false;$('tela').addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')return;const t=$('tela').classList;acordou=t.contains('quieto');if(!acordou&&e.target===v){clearTimeout(h);t.add('quieto')}else mexeu()},true);$('tela').addEventListener('click',e=>{if(acordou){acordou=false;e.stopPropagation();e.preventDefault()}},true);
  addEventListener('keydown',mexeu);mexeu();vai(true);conecta()}

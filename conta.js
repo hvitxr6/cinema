@@ -33,7 +33,7 @@ addEventListener('contextmenu',e=>{if(!e.target.closest?.('input,textarea,[conte
 
 // Sons do site: feitos aqui no navegador, nada gravado (o da contagem da Globo e protegido). So tocam depois do primeiro clique, como o navegador exige, e seguem o volume de cada um: volume 0 deixa mudo
 self.som=(()=>{let c=null,ruido=null;const liga=()=>{try{c=c||new (self.AudioContext||self.webkitAudioContext)();if(c.state==='suspended')c.resume().catch(()=>{})}catch{}};addEventListener('pointerdown',liga,true);addEventListener('keydown',liga,true);
- const vol=()=>{const v=+(localStorage.vol??100);return Number.isFinite(v)?Math.max(0,Math.min(1,v/100)):1},pronto=()=>!!c&&c.state==='running'&&vol()>0;
+ const vol=()=>{if(localStorage.semSom==='1')return 0;const v=+(localStorage.vol??100);return Number.isFinite(v)?Math.max(0,Math.min(1,v/100)):1},pronto=()=>!!c&&c.state==='running'&&vol()>0;
  const saida=()=>{const v=c.createGain();v.gain.value=vol()*.9;v.connect(c.destination);return v};
  const tom=(f,ini,dur,g,tipo='sine',f2)=>{const o=c.createOscillator(),e=c.createGain(),t=c.currentTime+ini;o.type=tipo;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dur);e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(g,t+.006);e.gain.exponentialRampToValueAtTime(.0005,t+dur);o.connect(e).connect(saida());o.start(t);o.stop(t+dur+.03)};
  const buf=()=>{if(!ruido){ruido=c.createBuffer(1,c.sampleRate,c.sampleRate);const d=ruido.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}return ruido};
@@ -44,5 +44,10 @@ self.som=(()=>{let c=null,ruido=null;const liga=()=>{try{c=c||new (self.AudioCon
   vai:faz(()=>{for(const f of [1047,1319,1568])tom(f,0,.65,.11,'triangle');tom(2093,.02,.5,.05)}),
   tique:faz(()=>{chiado(0,.028,.32,'bandpass',3200,0,5);tom(1900,0,.018,.04,'square')}),
   ganhou:faz(()=>{[523,659,784,1047].forEach((f,i)=>tom(f,i*.085,.32,.12,'triangle'));tom(1568,.34,.5,.07)}),
+  // drop raro ao ganhar o ingresso: brilho subindo, arpejo, sino e estrelinhas. O dourado ganha um coral por baixo
+  raro:faz(ouro=>{chiado(0,.55,.12,'bandpass',600,5200,1.2);[1319,1661,1976,2637,3322].forEach((f,i)=>tom(f,i*.065,.36,.09,'triangle'));
+   for(const [f,ini] of [[1568,.38],[2349,.56]])for(const [k,g] of [[1,.12],[2.76,.045],[5.4,.02]])tom(f*k,ini,1.7/k**.3,g);
+   for(let i=0;i<(ouro?14:8);i++)tom(3000+Math.random()*2200,.5+i*(ouro?.09:.12)+Math.random()*.04,.09,.03);
+   if(ouro){for(const f of [659,831,988])tom(f,.32,1.9,.05);tom(3951,.9,1.2,.03);chiado(.3,1.4,.05,'highpass',6000,9000,.7)}}),
   lanca:faz(()=>chiado(0,.66,.16,'bandpass',420,2600,1.4)),
   splat:faz(()=>{tom(150,0,.28,.5,'sine',48);chiado(0,.32,.42,'lowpass',2800,380,.8);chiado(.07,.2,.18,'bandpass',1100,260,2.5);chiado(.16,.12,.1,'bandpass',700,200,3)})}})();

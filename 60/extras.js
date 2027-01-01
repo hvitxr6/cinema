@@ -108,7 +108,7 @@ function extrasGaleria({manda,eu,lugar,mostraDepois,aberta}){
  for(let i=0;i<5;i++){const b=cria('span','est');b.onpointermove=e=>pintaN(i+(e.offsetX<b.offsetWidth/2?.5:1));b.onclick=e=>{nota=i+(e.offsetX<b.offsetWidth/2?.5:1);$('estr').setAttribute('aria-valuenow',nota);pintaN(nota)};$('estr').append(b)}
  $('estr').onpointerleave=()=>pintaN(nota);$('estr').onkeydown=e=>{const d={ArrowRight:.5,ArrowUp:.5,ArrowLeft:-.5,ArrowDown:-.5}[e.key];if(d){e.preventDefault();nota=Math.max(.5,Math.min(5,nota+d));$('estr').setAttribute('aria-valuenow',nota);pintaN(nota)}};
  const daIngresso=()=>fazIngresso(fim,eu(),lugar(),nota,$('notaT').value.trim());
- const ver=t=>{$('avaliar').hidden=true;$('premio').hidden=false;const c=cartao(t);$('ouroT').hidden=!t.ouro;const fe=contaSerie(t,$('serP'));if(t.ouro||fe)festa();$('meuIng').replaceChildren(c);$('meuIng').className=calmo?'':'sai';$('baixar').onclick=()=>baixa(t,c.classList.contains('virado'));contaIng()};
+ const ver=t=>{$('avaliar').hidden=true;$('premio').hidden=false;{const k=t.id+(t.ouro?'o':'');if(ver.ult!==k&&!(ver.ult===t.id+'o'&&!t.ouro)){ver.ult=k;self.som?.raro(!!t.ouro)}}const c=cartao(t);$('ouroT').hidden=!t.ouro;const fe=contaSerie(t,$('serP'));if(t.ouro||fe)festa();$('meuIng').replaceChildren(c);$('meuIng').className=calmo?'':'sai';$('baixar').onclick=()=>baixa(t,c.classList.contains('virado'));contaIng()};
  $('notaF').onsubmit=e=>{e.preventDefault();if(!nota){$('notaV').textContent='Escolhe as estrelas primeiro';return}manda({t:'nota',id:fim.id,v:nota,txt:$('notaT').value.trim()});ver(daIngresso())};$('pula').onclick=()=>{nota=0;ver(daIngresso())};
  $('brF').onclick=()=>$('brinde').hidden=true;
  // colecao
