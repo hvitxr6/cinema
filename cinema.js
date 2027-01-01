@@ -7,7 +7,7 @@ for(const m of ['createOffer','createAnswer']){const o=RTCPeerConnection.prototy
 
 // Nunca encolher a imagem: se faltar internet ou processador, perde quadros, nao nitidez
 const REDUZ={8000:1,5000:1.2,3500:1.5,1500:1.5};
-async function firme(pc){const reduz=REDUZ[localStorage.q||'3500']||1.5;for(const s of pc.getSenders()){if(s.track?.kind!=='video')continue;const p=s.getParameters();if(!p.encodings?.length)continue;p.degradationPreference='maintain-resolution';p.encodings[0].scaleResolutionDownBy=reduz;p.encodings[0].maxFramerate=60;try{await s.setParameters(p)}catch(e){console.error('params '+e.message)}}}
+async function firme(pc){const reduz=REDUZ[localStorage.q||'3500']||1.5;for(const s of pc.getSenders()){if(s.track?.kind!=='video')continue;const p=s.getParameters();if(!p.encodings?.length)continue;p.degradationPreference='maintain-resolution';p.encodings[0].scaleResolutionDownBy=reduz;p.encodings[0].maxFramerate=60;p.encodings[0].active=!!pc.entrou;try{await s.setParameters(p)}catch(e){console.error('params '+e.message)}}}
 // Comeca ja com boa taxa, em vez de subir devagar
 const _rem=PC.prototype.setRemoteDescription;PC.prototype.setRemoteDescription=function(d,...a){if(d?.type==='answer'&&d.sdp){const v=(d.sdp.match(/m=video \d+ \S+ (\d+)/)||[])[1];if(v){const x='x-google-start-bitrate=2500',f=new RegExp(`a=fmtp:${v} ([^\\r\\n]*)`);let sdp=d.sdp;sdp=f.test(sdp)?sdp.replace(f,`a=fmtp:${v} $1;${x}`):sdp.replace(new RegExp(`(a=rtpmap:${v} [^\\r\\n]*\\r\\n)`),`$1a=fmtp:${v} ${x}\r\n`);d={type:d.type,sdp}}}return _rem.call(this,d,...a)};
 const _loc=PC.prototype.setLocalDescription;PC.prototype.setLocalDescription=async function(...a){const r=await _loc.apply(this,a);await firme(this);return r};
@@ -25,16 +25,23 @@ function escreve(cx,m){const fim=cx.scrollHeight-cx.scrollTop-cx.clientHeight<60
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=13;
+const VERSAO=14;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
 
-if(dono)cabine();else if(sala.length<12){$('texto').textContent='Esse link está incompleto. Pede o link da sessão para quem vai transmitir.'}else plateia();
+// Saguao: programacao ao lado da tela
+const TZ='America/Sao_Paulo',fmt=(o,d)=>new Intl.DateTimeFormat('pt-BR',{timeZone:TZ,...o}).format(d);
+const quandoE=d=>{const k=x=>fmt({year:'numeric',month:'2-digit',day:'2-digit'},x),h=fmt({hour:'2-digit',minute:'2-digit'},d).replace(':','h').replace(/h00$/,'h'),dia=k(d)===k(new Date())?'Hoje':k(d)===k(new Date(Date.now()+864e5))?'Amanhã':fmt({weekday:'short'},d).replace('.','').replace(/^./,c=>c.toUpperCase());return {dia,h,data:fmt({day:'2-digit',month:'2-digit'},d)}};
+// some da lista quatro horas depois de comecar
+const programa=()=>PROGRAMACAO.map(p=>({...p,d:p.quando?new Date(p.quando):null})).filter(p=>!p.d||p.d.getTime()+144e5>Date.now()).sort((a,b)=>(a.d||9e15)-(b.d||9e15));
+function pintaProg(){const l=$('progL');l.replaceChildren();for(const p of programa()){const li=cria('li'),t=cria('time'),d=cria('div');li.style.setProperty('--c',p.cor);if(p.d){const q=quandoE(p.d);t.dateTime=p.quando;t.append(q.dia,cria('span','',q.data),cria('span','',q.h))}else t.append('Em breve');d.append(cria('b','',p.titulo),cria('span','',p.info+(p.dura?', '+p.dura:'')));li.append(t,d);l.append(li)}}
+
+if(dono)cabine();else if(sala.length<12){$('saguao').hidden=false;document.body.classList.add('nosaguao');pintaProg();$('tLinha').textContent='Sessão só para convidados';$('tDetalhe').textContent='Pede o link completo no nosso servidor.';const x=cria('div');x.innerHTML=unico($('tpip').innerHTML);$('fila').append(x.firstElementChild)}else plateia();
 
 function cabine(){
  for(const [k,t] of Object.entries(TEMAS))$('tema').append(new Option(t.nome,k));$('tema').value=localStorage.tema??TEMA_ATUAL;
- $('espera').hidden=true;$('lobby').remove();$('dono').hidden=false;
+ $('espera').hidden=true;$('saguao').remove();$('lobby').remove();$('dono').hidden=false;
  const link=()=>$('link').value=location.href.split(/[?#]/)[0]+'?tema='+($('tema').value||'nenhum')+'#'+sala;link();
  // So uma cabine por navegador: a que abrir por ultimo assume
  const canal=new BroadcastChannel('cabine_'+sala),minha=crypto.randomUUID();canal.onmessage=async e=>{if(e.data===minha)return;await parar();await vdo?.disconnect();vdo=null;delete $('dono').dataset.no;$('comecar').disabled=true;aviso('Você abriu a cabine em outra aba, e ela assumiu a sala. Pode fechar esta.')};canal.postMessage(minha);
@@ -42,10 +49,14 @@ function cabine(){
  const aviso=t=>{$('aviso').textContent=t||'';$('aviso').hidden=!t};
  const manda=(d,para)=>{try{vdo?.sendData({cinema:1,...d},para)}catch{}};
  let eu;try{eu=JSON.parse(localStorage.dono)}catch{}eu=limpaPessoa(eu||{n:'Cabine',b:6,c:0});
- const lista=()=>[...pessoas.values()].map(p=>({n:p.n,b:p.b,c:p.c}));
+ const lista=()=>[...pessoas.values()].map(p=>({n:p.n,b:p.b,c:p.c,k:p.k}));
+ let conta=0;const foto=(p,para)=>p.f&&manda({t:'foto',k:p.k,f:p.f},para);
+ // Cada especial e de uma pessoa so; foto propria nao ocupa personagem
+ const ocupados=()=>[...pessoas.values()].filter(p=>p.b>=BASE&&!p.f).map(p=>p.b).concat(eu.b>=BASE?[eu.b]:[]);
  function meu(){eu.b=daVez(eu.b,$('tema').value);const s=$('meuB');s.replaceChildren();BONECOS.forEach(([n],i)=>{if(daVez(i,$('tema').value)===i)s.append(new Option(n,i))});s.value=eu.b;$('meuN').value=eu.n;$('meu').innerHTML=boneco(eu);localStorage.dono=JSON.stringify(eu)}
  $('meuB').onchange=()=>{eu.b=+$('meuB').value;meu();estado()};$('meuN').onchange=()=>{eu=limpaPessoa({...eu,n:$('meuN').value||'Cabine'});meu();estado()};
- const estado=para=>manda({t:'estado',v:VERSAO,nome:$('nome').value.trim(),filme:!!filme,pausado,gente:lista()},para);
+ const X=extrasDono({manda,pessoas,fala:m=>fala(m)});let volta=0;
+ const estado=para=>manda({t:'estado',resta:pausado&&volta?Math.max(0,volta-Date.now()):null,v:VERSAO,nome:$('nome').value.trim(),filme:!!filme,pausado,gente:lista(),ocup:ocupados()},para);
  $('copiar').onclick=async()=>{await navigator.clipboard.writeText($('link').value);$('copiar').textContent='Copiado';setTimeout(()=>$('copiar').textContent='Copiar',1500)};
  $('tema').onchange=()=>{localStorage.tema=$('tema').value;link();meu();for(const p of pessoas.values())p.b=daVez(p.b,$('tema').value);pinta();estado()};
  $('nome').value=localStorage.nome||'';$('nome').onchange=()=>{localStorage.nome=$('nome').value;estado()};
@@ -54,7 +65,7 @@ function cabine(){
  const certeza=(b,faz)=>{const txt=b.textContent;let t;b.onclick=()=>{if(b.classList.contains('certeza')){clearTimeout(t);b.classList.remove('certeza');b.textContent=txt;faz()}else{b.classList.add('certeza');b.textContent='Confirma?';t=setTimeout(()=>{b.classList.remove('certeza');b.textContent=txt},3000)}}};
  const nomesFora=new Map();
  function pinta(){$('qtd').textContent=pessoas.size;const cx=$('gente');cx.replaceChildren();if(!pessoas.size)cx.append(cria('p','','Ninguém ainda. Manda o link para a galera.'));
-  for(const [id,p] of pessoas){const g=cria('div','g'),b=cria('button','s','Tirar');b.setAttribute('aria-label','Tirar '+p.n);certeza(b,()=>tira(id));const m=cria('span','nm');m.append(cria('b','',p.n),p.sinal=cria('small',p.cls??'nada',p.txt||'chegou agora'));g.append(figura(p),m,b);cx.append(g)}
+  for(const [id,p] of pessoas){const g=cria('div','g'),b=cria('button','s','Tirar');b.setAttribute('aria-label','Tirar '+p.n);certeza(b,()=>tira(id));const m=cria('span','nm');m.append(cria('b','',p.n),p.sinal=cria('small',p.cls??'nada',p.txt||'chegou agora'));if(p.f){const x=cria('button','s','Tirar foto');x.onclick=()=>{p.f='';manda({t:'foto',k:p.k,f:''});pinta()};g.append(figura(p),m,x,b)}else g.append(figura(p),m,b);cx.append(g)}
   for(const [cid,p] of nomesFora){const g=cria('div','g saiu'),b=cria('button','s','Deixar voltar');b.onclick=()=>{fora.delete(cid);nomesFora.delete(cid);pinta()};const m=cria('span','nm');m.append(cria('b','',p.n),cria('small','nada','tirado da sala'));g.append(figura(p),m,b);cx.append(g)}}
  function fala(m){escreve($('msgsD'),m);manda({t:'msg',...m})}
  const pcDe=id=>{const c=vdo?.connections?.get(id);return c?.publisher?.pc};
@@ -62,20 +73,21 @@ function cabine(){
  function sai(id,como=' saiu'){const p=pessoas.get(id);if(!p)return;pessoas.delete(id);ritmo.delete(id);pinta();fala({aviso:p.n+como});estado()}
  function chegou(id,d){const agora=Date.now();
   if(d.t==='oi'){const cid=String(d.cid||'').slice(0,40);if(fora.has(cid)){manda({t:'fora'},id);setTimeout(()=>pcDe(id)?.close(),400);return}
-   if(pessoas.has(id))return estado(id);const p={...limpaPessoa(d.p),cid};p.b=daVez(p.b,$('tema').value);for(const [i,x] of pessoas)if(x.cid===cid)pessoas.delete(i);
+   if(pessoas.has(id))return estado(id);const p={...limpaPessoa(d.p),cid};p.b=daVez(p.b,$('tema').value);for(const [i,x] of pessoas)if(x.cid===cid)pessoas.delete(i);if(!p.f&&p.b>=BASE&&ocupados().includes(p.b)){estado(id);return manda({t:'ocupado',b:p.b},id)}p.k=++conta;
    const nomes=new Set([eu.n,...[...pessoas.values()].map(x=>x.n)]);if(nomes.has(p.n)){let k=2;while(nomes.has(p.n.slice(0,10)+' '+k))k++;p.n=p.n.slice(0,10)+' '+k}
-   pessoas.set(id,p);pinta();fala({aviso:p.n+' entrou'});return estado()}
+   pessoas.set(id,p);const pc=pcDe(id);if(pc){pc.entrou=true;firme(pc)}for(const x of pessoas.values())if(x!==p)foto(x,id);foto(p);pinta();fala({aviso:p.n+' entrou'});manda({t:'dentro',k:p.k},id);X.entrou(id);return estado()}
   const p=pessoas.get(id);if(!p)return;const r=ritmo.get(id)||{m:[],p:0};ritmo.set(id,r);
+  if(X.chegou(p,d))return;
   if(d.t==='tchau')return sai(id);
   if(d.t==='saude')return saude(p,d,id);
-  if(d.t==='msg'){r.m=r.m.filter(t=>agora-t<10000);const txt=String(d.txt||'').trim().slice(0,160);if(!txt||r.m.length>=6)return;r.m.push(agora);fala({p:{n:p.n,b:p.b,c:p.c},txt})}
+  if(d.t==='msg'){r.m=r.m.filter(t=>agora-t<10000);const txt=String(d.txt||'').trim().slice(0,160);if(!txt||r.m.length>=6)return;r.m.push(agora);escreve($('msgsD'),{p,txt});manda({t:'msg',p:{n:p.n,b:p.b,c:p.c,k:p.k},txt})}
   if(d.t==='pausa'&&filme&&!pausado&&agora-r.p>20000){r.p=agora;$('quem').textContent=p.n+' pediu pausa';$('pedido').hidden=false;plim(ac);document.title='⏸ '+p.n+' pediu pausa';fala({aviso:p.n+' pediu pausa'})}}
  async function fonte(id){let n=0;(await pcDe(id)?.getStats())?.forEach(r=>{if(r.type==='media-source'&&r.kind==='video')n=r.frames||0});return n}
  // Compara os quadros que sairam daqui com os que chegaram na pessoa
  const sinal=(p,txt,cls)=>{p.txt=txt;p.cls=cls;if(p.sinal){p.sinal.textContent=txt;p.sinal.className=cls}};
  async function saude(p,d,id){const saiu=await fonte(id),ch=+d.rx||0,a=p.ult;p.ult={saiu,ch};p.visto=Date.now();if(!filme)return sinal(p,'esperando o filme','nada');if(!a)return sinal(p,'medindo','nada');const s=saiu-a.saiu,c=ch-a.ch;if(s<20)return sinal(p,'filme parado','nada');if(c<0)return;c<s*.7?sinal(p,'travando ('+Math.round(100*c/s)+'% dos quadros)','ruim'):sinal(p,'imagem boa','')}
  const some=()=>{$('pedido').hidden=true;document.title='Cabine'};
- function pausa(x){pausado=x;some();$('alterna').textContent=x?'Avisar que voltou':'Avisar que pausei';fala({aviso:x?'Pausado, já volta':'Voltou!'});estado()}
+ let relP;function pausa(x){const m=x?+$('tempoP').value:0;pausado=x;volta=m?Date.now()+m*60000:0;some();clearInterval(relP);const rot=()=>{$('alterna').textContent=!pausado?'Avisar que pausei':volta?'Avisar que voltou ('+minSeg(volta-Date.now())+')':'Avisar que voltou';if(volta&&Date.now()>=volta){clearInterval(relP);if(pausado)plim(ac)}};rot();if(m)relP=setInterval(rot,500);$('tempoP').hidden=x||!filme;fala({aviso:x?m?'Intervalo de '+m+' minutos':'Pausado, já volta':'Voltou!'});estado()}
  $('pausei').onclick=()=>pausa(true);$('alterna').onclick=()=>pausa(!pausado);$('ignora').onclick=()=>{some();fala({aviso:eu.n+': segura aí, agora não dá'})};
  $('falaD').onsubmit=e=>{e.preventDefault();const txt=$('txtD').value.trim();if(txt)fala({p:{n:eu.n,b:eu.b,c:eu.c},txt});$('txtD').value=''};
  async function abre(){
@@ -105,10 +117,10 @@ function cabine(){
   if(!a)return larga('Veio sem som. Escolhe de novo e liga a opção de compartilhar o áudio, no rodapé da janelinha.');
   if(!$('dono').dataset.no)return larga('A sala ainda está abrindo. Espera uns segundos e tenta de novo.');
   window.ocupado=true;v.contentHint='motion';a.contentHint='music';v.addEventListener('ended',parar);filme=f;pausado=false;await troca(v,a);
-  $('previa').srcObject=f;$('comecar').hidden=true;$('parar').hidden=$('alterna').hidden=false;$('alterna').textContent='Avisar que pausei';medir(f);estado()};
+  $('previa').srcObject=f;$('comecar').hidden=true;$('parar').hidden=$('alterna').hidden=$('tempoP').hidden=false;X.comecou();$('alterna').textContent='Avisar que pausei';medir(f);estado()};
  function medir(f){$('somcx').hidden=false;const n=ac.createAnalyser();n.fftSize=1024;const src=ac.createMediaStreamSource(new MediaStream(f.getAudioTracks()));src.connect(n);const d=new Float32Array(1024);
   const passo=()=>{if(filme!==f)return src.disconnect();n.getFloatTimeDomainData(d);const r=Math.sqrt(d.reduce((s,x)=>s+x*x,0)/1024);$('nivel').style.width=Math.min(100,Math.max(0,(20*Math.log10(r+1e-6)+60)*1.9))+'%';setTimeout(passo,60)};passo()}
- async function parar(){const f=filme;if(!f)return;filme=null;window.ocupado=false;pausado=false;some();await troca(mudoV,mudoA);f.getTracks().forEach(t=>t.stop());$('previa').srcObject=null;$('comecar').hidden=false;$('parar').hidden=$('alterna').hidden=$('somcx').hidden=true;$('envio').textContent='Nada ainda';estado()}
+ async function parar(){const f=filme;if(!f)return;filme=null;window.ocupado=false;pausado=false;some();await troca(mudoV,mudoA);f.getTracks().forEach(t=>t.stop());$('previa').srcObject=null;$('comecar').hidden=false;$('parar').hidden=$('alterna').hidden=$('tempoP').hidden=$('somcx').hidden=true;volta=0;clearInterval(relP);$('envio').textContent='Nada ainda';estado();X.acabou($('nome').value.trim())}
  certeza($('parar'),parar);addEventListener('beforeunload',e=>{if(filme)e.preventDefault()});
  setInterval(async()=>{if(await versaoNova())aviso(filme?'Saiu uma versão nova da página. Atualiza quando encerrar a sessão.':'Saiu uma versão nova da página. Aperta F5 para atualizar.')},180000);
  let antes=0,t0=performance.now();setInterval(async()=>{let b=0,q='',lim='';const fps=[];for(const pc of pcs){if(['closed','failed'].includes(pc.connectionState)){pcs.delete(pc);continue}(await pc.getStats()).forEach(r=>{if(r.type==='outbound-rtp'){b+=r.bytesSent;if(r.kind==='video'&&r.frameWidth){q=r.frameWidth+'x'+r.frameHeight;fps.push(r.framesPerSecond||0);if(r.qualityLimitationReason==='bandwidth')lim='internet no limite';else if(r.qualityLimitationReason==='cpu'&&!lim)lim='PC no limite'}}})}
@@ -118,34 +130,58 @@ function cabine(){
 function plateia(){
  const v=$('filme');let vdo,est={nome:'',filme:false,pausado:false,gente:[]},dentro=false,expulso=false,ligado=false,janela=null,novas=0,ac,ganho,fonte;
  let eu;try{eu=JSON.parse(localStorage.eu)}catch{}eu=eu?limpaPessoa(eu):{n:'',b:Math.random()*BASE|0,c:Math.random()*CORES.length|0};const tema=new URLSearchParams(location.search).get('tema')??TEMA_ATUAL;eu.b=daVez(eu.b,tema);const cid=sessionStorage.cid||(sessionStorage.cid=crypto.randomUUID());
- $('texto').textContent='Escolhe seu bonequinho, senta no sofá e deixa a voz rolando na Sala 1.';$('entrada').hidden=false;document.body.classList.add('entrando');$('apelido').value=eu.n==='Sem nome'?'':eu.n;
- const senta=(l,onde='fila')=>{const f=$(onde);f.replaceChildren();const ps=l.map(limpaPessoa).slice(0,12).map(p=>{const e=cria('div','pes'),g=cria('div','fig');g.innerHTML=boneco(p,false);if(p.b>=BASE){g.firstChild.classList.add('esp');e.classList.add('gr')}const n=cria('span','',p.n);n.style.color=CORES[p.c];e.append(n,g);return e});ps.splice(Math.ceil(ps.length/2),0,$('tpip').content.cloneNode(true));f.append(...ps)};
- const prova=()=>{[...$('escB').children,...$('escE').children].forEach(b=>{const i=+b.dataset.b;b.classList.toggle('on',i===eu.b);b.innerHTML=boneco({b:i,c:eu.c});b.setAttribute('aria-pressed',i===eu.b)});[...$('escC').children].forEach((b,i)=>{b.classList.toggle('on',i===eu.c);b.setAttribute('aria-pressed',i===eu.c)});senta([{...eu,n:$('apelido').value||'Você'}])};
- BONECOS.forEach(([n],i)=>{if(daVez(i,tema)!==i)return;const b=cria('button');b.dataset.b=i;b.setAttribute('aria-label',n);b.title=n;b.onclick=()=>{eu.b=i;prova()};$(i<BASE?'escB':'escE').append(b)});if(TEMAS[tema]){$('espN').textContent='Especial da sessão: '+TEMAS[tema].nome;$('esp').hidden=false}CORES.forEach((c,i)=>{const b=cria('button');b.style.background=c;b.setAttribute('aria-label','Cor '+(i+1));b.onclick=()=>{eu.c=i;prova()};$('escC').append(b)});
+ $('texto').textContent='Escolhe seu bonequinho, senta no sofá e deixa a voz rolando na Sala 1.';$('entrada').hidden=false;$('apelido').value=eu.n==='Sem nome'?'':eu.n;
+ const fotos=new Map(),comFoto=p=>({...p,f:p?.f||fotos.get(p?.k)||''});
+ let meuK=0;const X=extrasGaleria({manda:d=>manda(d),eu:()=>eu,lugar:()=>meuK,mostraDepois:x=>{document.body.classList.toggle('avaliando',x);if(!x)mostra()}});$('sairDepois').onclick=()=>{$('depois').hidden=true;document.body.classList.remove('avaliando');mostra()};
+ new MutationObserver(()=>$('tela').classList.toggle('reage',!$('reaCx').hidden)).observe($('reaCx'),{attributes:true,attributeFilter:['hidden']});
+ // Intervalo: com contagem se a cabine escolheu, so o aviso se nao
+ const rotP=()=>{const r=est.volta?est.volta-Date.now():0;$('pausado').textContent=!est.volta?'Pausado, já volta':r>0?'Intervalo, volta em '+minSeg(r):'Já vai voltar'};setInterval(()=>{if(est.pausado&&est.volta)rotP()},500);
+ const senta=(l,onde='fila')=>{const f=$(onde);f.replaceChildren();const ps=l.map(comFoto).map(limpaPessoa).slice(0,12).map(p=>{const e=cria('div','pes'),g=cria('div','fig');g.innerHTML=boneco(p,false);if(p.b>=BASE&&!p.f){g.firstChild.classList.add('esp');e.classList.add('gr')}const n=cria('span','',p.n);n.style.color=CORES[p.c];e.append(n,g);return e});ps.splice(Math.ceil(ps.length/2),0,(()=>{const x=cria('div');x.innerHTML=unico($('tpip').innerHTML);return x.firstElementChild})());f.append(...ps)};
+ const prova=()=>{[...$('escB').children,...$('escE').children].forEach(b=>{const i=+b.dataset.b;b.classList.toggle('on',i===eu.b);b.innerHTML=boneco({b:i,c:eu.c});b.setAttribute('aria-pressed',i===eu.b&&!eu.f);if(eu.f)b.classList.remove('on');const o=(est.ocup||[]).includes(i);b.disabled=o;b.title=BONECOS[i][0]+(o?' (já escolhido)':'')});$('semFoto').hidden=!eu.f;$('minhaFoto').textContent=eu.f?'Trocar a foto':'Usar uma foto minha';[...$('escC').children].forEach((b,i)=>{b.classList.toggle('on',i===eu.c);b.setAttribute('aria-pressed',i===eu.c)});senta([{...eu,n:$('apelido').value||'Você'}])};
+ BONECOS.forEach(([n],i)=>{if(daVez(i,tema)!==i)return;const b=cria('button');b.dataset.b=i;b.setAttribute('aria-label',n);b.title=n;b.onclick=()=>{eu.b=i;eu.f='';prova()};$(i<BASE?'escB':'escE').append(b)});if(TEMAS[tema]){$('espN').textContent='Especial da sessão: '+TEMAS[tema].nome;$('esp').hidden=false}CORES.forEach((c,i)=>{const b=cria('button');b.style.background=c;b.setAttribute('aria-label','Cor '+(i+1));b.onclick=()=>{eu.c=i;prova()};$('escC').append(b)});
+ $('minhaFoto').onclick=()=>$('arq').click();$('semFoto').onclick=()=>{eu.f='';prova()};
+ // Corta no meio, reduz para 112 px e refaz a imagem (isso tambem apaga local e outros dados da foto)
+ $('arq').onchange=async()=>{const a=$('arq').files[0];$('arq').value='';if(!a)return;try{const i=await createImageBitmap(a),l=Math.min(i.width,i.height),c=document.createElement('canvas');c.width=c.height=112;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.fillStyle='#fff';x.fillRect(0,0,112,112);x.drawImage(i,(i.width-l)/2,(i.height-l)/2,l,l,0,0,112,112);let f='';for(const q of [.82,.7,.55,.4]){f=c.toDataURL('image/jpeg',q);if(fotoOk(f))break}if(!fotoOk(f))throw 0;eu.f=f;prova()}catch{$('texto').textContent='Não consegui abrir essa imagem. Tenta outra, em JPG ou PNG.'}};
  $('apelido').oninput=prova;$('apelido').onkeydown=e=>{if(e.key==='Enter')$('entrar').click()};prova();
  const manda=d=>{try{vdo?.sendData({cinema:1,...d})}catch{}};
  function volume(){const x=+$('vol').value;$('volt').textContent=x+'%';localStorage.vol=x;const s=v.srcObject;if(x>100&&s?.getAudioTracks().length){if(!fonte){ac=ac||new AudioContext();ac.resume();fonte=ac.createMediaStreamSource(new MediaStream(s.getAudioTracks()));ganho=ac.createGain();const c=ac.createDynamicsCompressor();c.threshold.value=-6;c.ratio.value=12;fonte.connect(ganho).connect(c).connect(ac.destination)}ganho.gain.value=x/100;v.muted=true}
   else{if(fonte){fonte.disconnect();fonte=null}v.muted=false;v.volume=Math.min(1,x/100)}}
  $('vol').value=localStorage.vol||100;$('vol').oninput=volume;$('volt').textContent=$('vol').value+'%';
- function mostra(){if(!dentro||expulso)return;const passa=est.filme&&ligado&&!!v.srcObject;$('tela').hidden=!passa;$('espera').hidden=$('lobby').hidden=passa;$('pausado').hidden=!est.pausado;if(!passa&&janela)janela.close();if(!passa&&document.pictureInPictureElement===v)document.exitPictureInPicture().catch(()=>{});
+ function mostra(){if(!dentro||expulso)return;const passa=est.filme&&ligado&&!!v.srcObject;$('tela').hidden=!passa;$('espera').hidden=$('lobby').hidden=passa;$('pausado').hidden=!est.pausado;rotP();X.filme(est.filme);if(!est.filme)X.saiFilme();if(!passa&&janela)janela.close();if(!passa&&document.pictureInPictureElement===v)document.exitPictureInPicture().catch(()=>{});
   $('titulo').textContent=est.nome||'Cinema';$('agora').textContent=est.nome;document.title=est.nome||'Cinema';$('quantos').textContent=est.gente.length===1?'1 pessoa na sala':est.gente.length+' pessoas na sala';
   $('texto').textContent=!ligado?'Procurando a sessão. Ela abre aqui sozinha.':est.filme?'Já vai aparecer...':'Você entrou. O filme aparece aqui assim que começar.';senta(est.gente.length?est.gente:[eu]);senta(est.gente,'filaF');if(passa&&v.paused)v.play().catch(()=>{v.muted=true;v.play()})}
  const pedir=async()=>{if(!vdo||expulso)return;try{vdo.stopViewing(ID)}catch{}try{await vdo.view(ID,{audio:true,video:true})}catch{}};
  async function recebidos(){let n=0;for(const pc of pcs)if(pc.connectionState==='connected')(await pc.getStats()).forEach(r=>{if(r.type==='inbound-rtp'&&r.kind==='video')n=r.framesDecoded||0});return n}
  const vivo=()=>[...pcs].some(p=>['new','connected','connecting','disconnected'].includes(p.connectionState));
- $('entrar').onclick=async()=>{const n=$('apelido').value.trim();if(!n){$('apelido').focus();$('texto').textContent='Coloca um nome para entrar.';return}
-  eu=limpaPessoa({...eu,n});localStorage.eu=JSON.stringify(eu);window.ocupado=true;$('entrada').hidden=true;document.body.classList.remove('entrando');dentro=true;mostra();
+ const oi=()=>{if(dentro&&!expulso)manda({t:'oi',p:eu,cid})};
+ // Saguao: a tela acende quando tem filme passando
+ let noSaguao=true;
+ function saguao(){if(!noSaguao)return;const n=est.gente.length,prox=programa().find(p=>p.d),t=$('telao');t.classList.toggle('acesa',ligado&&est.filme);$('play').hidden=!ligado;
+  if(ligado&&est.filme){$('tLinha').textContent=est.pausado?'Pausado, já volta':'Passando agora';$('tNome').textContent=est.nome||'Sessão aberta';$('tDetalhe').textContent=n?n===1?'1 pessoa assistindo':n+' pessoas assistindo':'Chega mais, tem lugar no sofá';$('play').textContent='Dar play'}
+  else if(ligado){$('tLinha').textContent='A sala está aberta';$('tNome').textContent=est.nome||'Cinema';$('tDetalhe').textContent=n?n===1?'1 pessoa esperando':n+' pessoas esperando':'O filme ainda não começou';$('play').textContent='Entrar e esperar'}
+  else{const q=prox&&quandoE(prox.d);$('tLinha').textContent=prox?'Próxima sessão':'Nenhuma sessão agora';$('tNome').textContent=prox?prox.titulo:'Cinema';$('tDetalhe').textContent=q?(q.dia+', '+q.h):'A tela acende quando começar'}
+  senta(est.gente)}
+ function vai(s){noSaguao=s;$('saguao').hidden=!s;$('espera').hidden=s;document.body.classList.toggle('nosaguao',s);document.body.classList.toggle('entrando',!s);if(s)saguao();else{prova();$('apelido').focus()}}
+ $('play').onclick=()=>vai(false);$('volta').onclick=()=>vai(true);pintaProg();setInterval(()=>{if(noSaguao){pintaProg();saguao()}},30000);
+ let abriu=false;async function conecta(){if(abriu)return;abriu=true;
   vdo=novo();
   vdo.addEventListener('track',e=>{const t=e.detail.track;if(!v.srcObject)v.srcObject=new MediaStream();const s=v.srcObject;s.getTracks().filter(x=>x.kind===t.kind&&x!==t).forEach(x=>s.removeTrack(x));s.addTrack(t);if(t.kind==='audio'){if(fonte){fonte.disconnect();fonte=null}volume()}mostra()});
-  vdo.addEventListener('dataChannelOpen',()=>manda({t:'oi',p:eu,cid}));
-  vdo.addEventListener('peerDisconnected',()=>{ligado=false;mostra()});
+  vdo.addEventListener('dataChannelOpen',()=>oi());
+  vdo.addEventListener('peerDisconnected',()=>{ligado=false;mostra();saguao()});
   vdo.addEventListener('dataReceived',e=>{const d=e.detail.data;if(!d||d.cinema!==1)return;
-   if(d.t==='estado'){ligado=true;if(!d.v&&!window.avisou){window.avisou=1;escreve($('msgs'),{aviso:'A cabine está numa versão antiga. Quem transmite precisa atualizar a página.'})}est={nome:String(d.nome||'').slice(0,80),filme:!!d.filme,pausado:!!d.pausado,gente:Array.isArray(d.gente)?d.gente.slice(0,40):[]};mostra()}
-   if(d.t==='msg'){const m=d.aviso?{aviso:d.aviso}:{p:d.p,txt:d.txt};escreve($('msgs'),m);if($('papo').hidden){$('novas').textContent=++novas;$('novas').hidden=false;const p=linha(m);$('popL').append(p);while($('popL').children.length>5)$('popL').firstChild.remove();setTimeout(()=>p.classList.add('velha'),8000)}}
+   if(d.t==='foto'&&Number.isInteger(d.k)){if(d.f&&fotoOk(d.f))fotos.set(d.k,d.f);else fotos.delete(d.k);return mostra()}
+   if(d.t==='dentro')meuK=d.k|0;if(dentro&&X.chegou(d))return;
+   if(d.t==='ocupado'){dentro=false;window.ocupado=false;$('tela').hidden=true;$('espera').hidden=$('lobby').hidden=false;$('entrada').hidden=false;document.body.classList.add('entrando');$('titulo').textContent='Cinema';$('texto').textContent=(BONECOS[d.b]?.[0]||'Esse')+' já foi escolhido. Pega outro.';eu.b=eu.b%BASE;return prova()}
+   if(d.t==='estado'){ligado=true;if(!d.v&&!window.avisou){window.avisou=1;escreve($('msgs'),{aviso:'A cabine está numa versão antiga. Quem transmite precisa atualizar a página.'})}est={nome:String(d.nome||'').slice(0,80),filme:!!d.filme,pausado:!!d.pausado,volta:d.pausado&&Number.isFinite(d.resta)?Date.now()+d.resta:0,gente:Array.isArray(d.gente)?d.gente.slice(0,40):[],ocup:Array.isArray(d.ocup)?d.ocup:[]};if(!dentro&&!expulso){if(!eu.f&&est.ocup.includes(eu.b))eu.b=eu.b%BASE;noSaguao?saguao():prova()}mostra()}
+   if(d.t==='msg'){const m=d.aviso?{aviso:d.aviso}:{p:comFoto(d.p),txt:d.txt};escreve($('msgs'),m);if($('papo').hidden){$('novas').textContent=++novas;$('novas').hidden=false;const p=linha(m);$('popL').append(p);while($('popL').children.length>5)$('popL').firstChild.remove();setTimeout(()=>p.classList.add('velha'),8000)}}
    if(d.t==='fora'){expulso=true;$('tela').hidden=true;$('espera').hidden=$('lobby').hidden=false;$('titulo').textContent='Você saiu da sala';$('texto').textContent='Quem está transmitindo te tirou da sessão.';if(!$('denovo')){const b=cria('button','','Tentar de novo');b.id='denovo';b.onclick=()=>location.reload();$('texto').after(b)}v.srcObject=null;vdo.disconnect()}});
-  try{await vdo.connect();await vdo.joinRoom({room:ROOM,password:sala});await pedir()}catch{$('texto').textContent='Não consegui conectar. Atualiza a página para tentar de novo.';return}
+  try{await vdo.connect();await vdo.joinRoom({room:ROOM,password:sala});await pedir()}catch{if(dentro)$('texto').textContent='Não consegui conectar. Atualiza a página para tentar de novo.';return}
   setInterval(async()=>{if(ligado)manda({t:'saude',rx:await recebidos()})},4000);
-  let k=0;setInterval(()=>{if(vivo()){k=0;if(!ligado)manda({t:'oi',p:eu,cid});return}if(ligado){ligado=false;mostra()}if(++k>=1)pedir()},2000)};
+  let k=0;setInterval(()=>{if(vivo()){k=0;if(!ligado)oi();return}if(ligado){ligado=false;mostra();saguao()}if(++k>=1)pedir()},2000)
+ }
+ $('entrar').onclick=async()=>{const n=$('apelido').value.trim();if(!n){$('apelido').focus();$('texto').textContent='Coloca um nome para entrar.';return}
+  eu=limpaPessoa({...eu,n});localStorage.eu=JSON.stringify(eu);window.ocupado=true;$('entrada').hidden=true;document.body.classList.remove('entrando');dentro=true;mostra();
+  if(ligado)oi();else conecta()};
  addEventListener('pagehide',()=>manda({t:'tchau'}));
  $('pausa').onclick=()=>{manda({t:'pausa'});$('pausa').disabled=true;$('pausa').textContent='Pedido enviado';setTimeout(()=>{$('pausa').disabled=false;$('pausa').textContent='Pedir pausa'},20000)};
  const papo=x=>{$('papo').hidden=!x;$('tela').classList.toggle('papo',x);$('popL').replaceChildren();novas=0;$('novas').hidden=true;if(x){$('txt').focus();$('msgs').scrollTop=$('msgs').scrollHeight}};$('abre').onclick=()=>papo($('papo').hidden);$('fecha').onclick=()=>papo(false);
@@ -169,4 +205,4 @@ function plateia(){
   w.addEventListener('pagehide',()=>{janela=null;$('tela').prepend(v);$('fora').hidden=true;rotulo(0);if(!$('tela').hidden)v.play().catch(()=>{})})}
  $('pip').onclick=async()=>{try{if(janela)return janela.close();if(document.pictureInPictureElement)return await document.exitPictureInPicture();if(DP)await propria();else{if(document.fullscreenElement)await document.exitFullscreen();await v.requestPictureInPicture()}if(document.fullscreenElement)document.exitFullscreen()}catch{$('pip').textContent='Não deu';setTimeout(()=>rotulo(0),2000)}};
  v.addEventListener('enterpictureinpicture',()=>rotulo(1));v.addEventListener('leavepictureinpicture',()=>{rotulo(0);if(!$('tela').hidden)v.play().catch(()=>{})});
- let h;const mexeu=()=>{$('tela').classList.remove('quieto');clearTimeout(h);h=setTimeout(()=>$('tela').classList.add('quieto'),2500)};addEventListener('pointermove',mexeu);addEventListener('keydown',mexeu);mexeu()}
+ let h;const mexeu=()=>{$('tela').classList.remove('quieto');clearTimeout(h);h=setTimeout(()=>$('tela').classList.add('quieto'),2500)};addEventListener('pointermove',mexeu);addEventListener('keydown',mexeu);mexeu();vai(true);conecta()}

@@ -14,6 +14,8 @@ const BONECOS=[
 ['Robô',OMBRO+'<rect x="25" y="22" width="50" height="42" rx="9"/><rect x="47.500" y="8" width="5" height="16"/><circle cx="50" cy="8" r="6"/><rect x="18" y="35" width="7" height="16" rx="3"/><rect x="75" y="35" width="7" height="16" rx="3"/>'],
 ['Bruxo',OMBRO+CARA+'<path d="M12 41C28 34 34 30 36 24C40 12 50 2 66 5C60 9 62 15 65 25C67 31 74 35 88 41C76 49 24 49 12 41Z"/>']];
 const CORES=['#E8404A','#F08A3C','#F0C56E','#5BB974','#3FB3B3','#5A9BE8','#9A7BE0','#E07BB0'];
-const limpaPessoa=p=>({n:String(p?.n??'').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g,'').trim().slice(0,12)||'Sem nome',b:Math.abs(p?.b|0)%BONECOS.length,c:Math.abs(p?.c|0)%CORES.length});
+const limpaPessoa=p=>({n:String(p?.n??'').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g,'').trim().slice(0,12)||'Sem nome',b:Math.abs(p?.b|0)%BONECOS.length,c:Math.abs(p?.c|0)%CORES.length,f:fotoOk(p?.f)?p.f:''});
+// So imagem pequena, feita aqui mesmo pelo navegador da pessoa
+const fotoOk=f=>typeof f==='string'&&f.length<16000&&/^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(f);
 let _uid=0;const unico=s=>{if(!s.includes('url(#'))return s;const u='_'+(++_uid);return s.replace(/(id="|url\(#)(\w+)/g,(m,a,b)=>a+b+u)}; // cada desenho com seus proprios recortes
-const boneco=(p,disco=true)=>`<svg viewBox="0 0 100 100" class="bon${disco?' disco':''}" aria-hidden="true">${disco?`<rect width="100" height="100" fill="${CORES[p.c]}"/><g transform="${BONECOS[p.b][3]||'translate(5 13) scale(.9)'}">`:`<g transform="${BONECOS[p.b][2]||''}">`}${unico(BONECOS[p.b][1])}</g></svg>`;
+const boneco=(p,disco=true)=>p.f&&fotoOk(p.f)?`<img class="bon foto" alt="" src="${p.f}" style="border-color:${CORES[p.c]}">`:`<svg viewBox="0 0 100 100" class="bon${disco?' disco':''}" aria-hidden="true">${disco?`<rect width="100" height="100" fill="${CORES[p.c]}"/><g transform="${BONECOS[p.b][3]||'translate(5 13) scale(.9)'}">`:`<g transform="${BONECOS[p.b][2]||''}">`}${unico(BONECOS[p.b][1])}</g></svg>`;
