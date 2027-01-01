@@ -1,0 +1,43 @@
+// Agenda da home: contagem regressiva, quem confirmou, e a janela do dono. Sem servidor, vale a lista fixa do programacao.js
+// Na cabine a home nao existe, entao nada disto roda
+const AGENDA={dono:false,logado:false,v:''};
+const ERRO_A={permissao:'Só o dono mexe na agenda.',titulo:'Falta o nome.',dia:'Esse dia já passou.',sumiu:'Essa sessão não está mais na agenda.',cheia:'A agenda está cheia. Apaga alguma antes.',grande:'Grande demais.'};
+if(!NA_CABINE){const q=i=>document.getElementById(i),B=(x,c,f)=>{const b=cria('button',c,x);b.type='button';b.onclick=f;return b};let indo=false,ed=null,tApaga;
+ const mudou=()=>{pintaProg();document.dispatchEvent(new Event('agenda'));pintaVai();tique();if(q('agEd').open)pintaQuais();if(q('sobre').open)pintaSobre()};
+ const chegou=d=>{if(d.mesmo)return;Object.assign(AGENDA,{dono:d.dono,logado:d.logado,v:d.v});PROGRAMACAO.splice(0,PROGRAMACAO.length,...d.lista.map(s=>({...s,ms:s.quando,quando:s.quando?new Date(s.quando).toISOString():null})));q('agEdita').hidden=!d.dono;mudou()};
+ const manda=async o=>{if(indo)return 'indo';indo=true;try{const d=await api('agenda',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o)});chegou(d);return d.erro||''}catch{return 'falhou'}finally{indo=false}};
+ const olha=async()=>{if(document.hidden||q('saguao').hidden||indo)return;try{chegou(await api('agenda?v='+AGENDA.v))}catch{}};
+ const prox=()=>programa().find(p=>p.d),meu=()=>{try{const {b,c}=limpaPessoa(JSON.parse(localStorage.eu));return {b,c}}catch{const n=[...(CONTA.eu?.nome||'x')].reduce((a,x)=>a+x.charCodeAt(0),0);return {b:n%BASE,c:n%CORES.length}}};
+ const vou=async(p,botao)=>{botao.disabled=true;q('vaiE').textContent='';const e=await manda({op:'vou',id:p.id,vou:!p.eu,...meu()});if(e){q('vaiE').textContent=ERRO_A[e]||'Não deu agora. Tenta de novo.';botao.disabled=false}};
+ // embaixo do telao: confirmar e ver quem vai
+ function pintaVai(){const p=prox(),cx=q('vai');cx.hidden=!p||!AGENDA.logado||q('telao').dataset.estado!=='espera';if(cx.hidden)return;const b=q('vaiB');b.textContent=p.eu?'Presença confirmada':'Vou nessa';b.className=p.eu?'s':'';b.setAttribute('aria-pressed',!!p.eu);b.title=p.eu?'Clica para desmarcar':'';b.disabled=false;b.onclick=()=>vou(p,b);q('vaiS').hidden=!tem(p);q('vaiS').onclick=()=>sobre(p.id);
+  const g=q('vaiG');g.replaceChildren(...p.vao.slice(0,7).map(x=>{const f=figura({...x,f:''});f.title=x.n;return f}));q('vaiT').textContent=quemVai(p)}
+ const quemVai=p=>{const n=p.vao.length,nomes=p.vao.slice(0,3).map(x=>x.n.length>14?x.n.slice(0,13).trim()+'…':x.n);return !n?'Ninguém confirmou ainda':n===1?nomes[0]+' vai':n<=3?nomes.slice(0,-1).join(', ')+' e '+nomes.at(-1)+' vão':nomes.join(', ')+' e mais '+(n-3)};
+ // cartao do filme
+ const tem=p=>!!(p.sinopse||p.flyer||p.generos);let sb=null;
+ const sobre=id=>{sb=id;pintaSobre();if(!q('sobre').open)q('sobre').showModal();q('sobre').scrollTop=0};
+ function pintaSobre(){const p=programa().find(x=>x.id===sb);if(!p){q('sobre').close();return}q('sbM').hidden=!p.flyer;q('sobre').classList.toggle('semF',!p.flyer);if(p.flyer&&q('sbF').getAttribute('src')!==p.flyer){q('sbF').src=p.flyer}q('sbF').alt='Flyer de '+p.titulo;
+  q('sbT').textContent=p.titulo;q('sbI').textContent=p.info;const z=p.d&&quandoE(p.d),l=q('sbL');l.replaceChildren();for(const [k,v] of [['Quando',z?z.dia+', '+z.data+', '+z.h:'Em breve'],['Duração',p.dura],['Gêneros',p.generos]])if(v)l.append(cria('dt','',k),cria('dd','',v));q('sbS').textContent=p.sinopse||'';
+  const b=q('sbB');b.hidden=!p.d||!AGENDA.logado;b.disabled=false;b.textContent=p.eu?'Presença confirmada':'Vou nessa';b.className=p.eu?'s':'';b.onclick=()=>vou(p,b);q('sbV').textContent=p.d&&AGENDA.logado?quemVai(p):''}
+ q('sbX').onclick=()=>q('sobre').close();q('sobre').onclick=e=>{if(e.target===q('sobre'))q('sobre').close()};
+ function tique(){const c=q('tConta'),p=q('telao').dataset.estado==='espera'&&prox();c.hidden=!p;if(!p)return;const s=Math.ceil((p.d-Date.now())/1000),d=Math.floor(s/86400),h=Math.floor(s/3600)%24,m=Math.floor(s/60)%60,z=x=>String(x).padStart(2,'0');
+  c.textContent=s<=0?'Está na hora':d>=2?d+' dias'+(h?' e '+h+'h':''):d*24+h?(d*24+h)+'h '+z(m)+'min '+z(s%60)+'s':m?m+'min '+z(s%60)+'s':s+'s'}
+ // na lista ao lado: quantos vao, e confirmar as proximas
+ self.extraProg=(p,d)=>{if(!p.id)return;const l=cria('div','agV');if(tem(p)){const b=B('Sobre','',()=>sobre(p.id));b.setAttribute('aria-label','Sobre '+p.titulo);l.append(b)}if(!p.d||!AGENDA.logado){if(l.children.length)d.append(l);return}const n=p.vao.length;if(n)l.append(cria('span','',n===1?'1 confirmado':n+' confirmados'));if(prox()?.id!==p.id){const b=B(p.eu?'Você vai':'Vou nessa','',()=>vou(p,b));b.setAttribute('aria-pressed',!!p.eu);l.append(b)}if(l.children.length)d.append(l)};
+ // ---- janela do dono
+ const fora=x=>x.toLocaleString('sv-SE',{timeZone:'America/Sao_Paulo'}).split(' ');
+ // flyer: reduz aqui antes de mandar. undefined = nao mexeu, '' = tirar
+ let novaF;const pintaF=p=>{novaF=undefined;mostraF(p?.flyer||'')},mostraF=u=>{q('agP').hidden=!u;if(u)q('agP').src=u;q('agFT').hidden=!u;q('agFB').textContent=u?'Trocar flyer':'Pôr flyer'};
+ const leF=async f=>{if(!f)return;try{const im=await createImageBitmap(f),e=Math.min(1,1080/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*e);c.height=Math.round(im.height*e);c.getContext('2d').drawImage(im,0,0,c.width,c.height);let k=.86,u;do{u=c.toDataURL('image/jpeg',k);k-=.12}while(u.length>600000&&k>.3);novaF=u;mostraF(u);q('agO').textContent='Flyer pronto. Falta salvar.'}catch{q('agE').textContent='Não consegui abrir essa imagem.'}};
+ q('agFB').onclick=()=>q('agFI').click();q('agFI').onchange=e=>{leF(e.target.files[0]);e.target.value=''};q('agFT').onclick=()=>{novaF='';mostraF('');q('agO').textContent='Falta salvar.'};q('agEd').ondragover=e=>e.preventDefault();q('agEd').ondrop=e=>{e.preventDefault();leF(e.dataTransfer.files[0])};
+ const solta=()=>{clearTimeout(tApaga);delete q('agA').dataset.c;q('agA').textContent='Apagar'};
+ function pintaQuais(){q('agQ').replaceChildren(...programa().map(p=>{const b=B(p.titulo,'',()=>abre(p)),z=p.d&&quandoE(p.d);b.append(cria('small','',z?z.dia+' '+z.data+', '+z.h+(p.vao.length?', '+p.vao.length+(p.vao.length===1?' vai':' vão'):''):'Em breve'));b.setAttribute('aria-pressed',ed===p.id);return b}),B('Nova sessão','mais',()=>abre(null)))}
+ function abre(p){ed=p?.id||null;q('agT').value=p?.titulo||'';q('agI').value=p?.info||'';q('agU').value=p?.dura||'';q('agG').value=p?.generos||'';q('agR').value=p?.sinopse||'';pintaF(p);const f=p?.d?fora(p.d):['','20:30'];q('agD').value=f[0];q('agH').value=f[1].slice(0,5);q('agS').textContent=p?'Salvar':'Pôr na agenda';q('agA').hidden=!p;solta();q('agE').textContent=q('agO').textContent='';q('agN').textContent=p?.vao?.length?'Confirmados: '+p.vao.map(x=>x.n).join(', ')+'. Mudar o dia ou a hora zera a lista.':'Sem dia, aparece como "Em breve".';pintaQuais();if(!p)q('agT').focus()}
+ q('agEdita').onclick=()=>{q('agEd').showModal();abre(programa()[0]||null)};q('agX').onclick=()=>q('agEd').close();
+ q('agF').onsubmit=async e=>{e.preventDefault();q('agE').textContent=q('agO').textContent='';const ti=q('agT').value.trim(),dia=q('agD').value;if(!ti){q('agE').textContent=ERRO_A.titulo;return}if(dia&&!q('agH').value){q('agE').textContent='Falta a hora.';return}const novo=!ed,tinha=new Set(PROGRAMACAO.map(p=>p.id));q('agS').disabled=true;
+  const er=await manda({op:'salva',id:ed||'',titulo:ti,info:q('agI').value,dura:q('agU').value,generos:q('agG').value,sinopse:q('agR').value.replace(/\s+/g,' '),quando:dia?new Date(dia+'T'+q('agH').value+':00-03:00').getTime():null});q('agS').disabled=false;if(er){q('agE').textContent=ERRO_A[er]||'Não deu agora. Tenta de novo.';return}
+  const p=programa().find(x=>novo?!tinha.has(x.id):x.id===ed),im=novaF;if(p){ed=p.id;if(im!==undefined&&await manda({op:'flyer',id:p.id,img:im}))q('agE').textContent='Salvei o texto, mas o flyer não foi. Tenta de novo.';const e=q('agE').textContent;abre(programa().find(x=>x.id===p.id)||p);q('agE').textContent=e}q('agO').textContent=novo?'Está na agenda.':'Salvo.'};
+ q('agA').onclick=async()=>{const b=q('agA');if(!b.dataset.c){b.dataset.c=1;b.textContent='Apagar mesmo?';tApaga=setTimeout(solta,4000);return}solta();const er=await manda({op:'apaga',id:ed});if(er)q('agE').textContent='Não deu agora. Tenta de novo.';else abre(programa()[0]||null)};
+ // cinema.js chama quando o telao muda
+ self.telaoMudou=()=>{pintaVai();tique()};
+ document.addEventListener('conta',olha);document.addEventListener('semconta',olha);document.addEventListener('visibilitychange',olha);setInterval(olha,15000);setInterval(tique,1000)}
