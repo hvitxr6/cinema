@@ -3,12 +3,14 @@
 const AGENDA={dono:false,logado:false,v:''};
 const ERRO_A={permissao:'Só o dono mexe na agenda.',titulo:'Falta o nome.',dia:'Esse dia já passou.',sumiu:'Essa sessão não está mais na agenda.',cheia:'A agenda está cheia. Apaga alguma antes.',grande:'Grande demais.'};
 if(!NA_CABINE){const q=i=>document.getElementById(i),B=(x,c,f)=>{const b=document.createElement('button');b.className=c;b.textContent=x;b.type='button';b.onclick=f;return b};let indo=false,ed=null,tApaga;
- const mudou=()=>{pintaProg();document.dispatchEvent(new Event('agenda'));pintaVai();tique();if(q('agEd').open)pintaQuais();if(q('sobre').open)pintaSobre()};
+ const mudou=()=>{pintaProg();document.dispatchEvent(new Event('agenda'));pintaVai();tique();tela();if(q('agEd').open)pintaQuais();if(q('sobre').open)pintaSobre()};
  const chegou=d=>{if(d.mesmo)return;Object.assign(AGENDA,{dono:d.dono,logado:d.logado,v:d.v});PROGRAMACAO.splice(0,PROGRAMACAO.length,...d.lista.map(s=>({...s,ms:s.quando,quando:s.quando?new Date(s.quando).toISOString():null})));q('agEdita').hidden=!d.dono;mudou()};
  const manda=async o=>{if(indo)return 'indo';indo=true;try{const d=await api('agenda',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o)});chegou(d);return d.erro||''}catch{return 'falhou'}finally{indo=false}};
  const olha=async()=>{if(document.hidden||q('saguao').hidden||indo)return;try{chegou(await api('agenda?v='+AGENDA.v))}catch{}};
  const prox=()=>programa().find(p=>p.d),meu=()=>{try{const {b,c}=limpaPessoa(JSON.parse(localStorage.eu));return {b,c}}catch{const n=[...(CONTA.eu?.nome||'x')].reduce((a,x)=>a+x.charCodeAt(0),0);return {b:n%BASE,c:n%CORES.length}}};
  const vou=async(p,botao)=>{botao.disabled=true;q('vaiE').textContent='';const e=await manda({op:'vou',id:p.id,vou:!p.eu,...meu()});if(e){q('vaiE').textContent=ERRO_A[e]||'Não deu agora. Tenta de novo.';botao.disabled=false}};
+ // tela apagada: o flyer da proxima sessao, bem escuro; sem flyer, so a tela
+ let naTela='';const tela=()=>{const f=prox()?.flyer||'';if(f===naTela)return;naTela=f;q('telao').classList.toggle('comF',!!f);if(f)q('tFundo').firstElementChild.style.backgroundImage=`url("${encodeURI(f)}")`};
  // embaixo do telao: confirmar e ver quem vai
  function pintaVai(){const p=prox(),cx=q('vai');cx.hidden=!p||!AGENDA.logado||q('telao').dataset.estado!=='espera';if(cx.hidden)return;const b=q('vaiB');b.textContent=p.eu?'Presença confirmada':'Vou nessa';b.className=p.eu?'s':'';b.setAttribute('aria-pressed',!!p.eu);b.title=p.eu?'Clica para desmarcar':'';b.disabled=false;b.onclick=()=>vou(p,b);q('vaiS').hidden=!tem(p);q('vaiS').onclick=()=>sobre(p.id);
   const g=q('vaiG');g.replaceChildren(...p.vao.slice(0,7).map(x=>{const f=figura({...x,f:''});f.title=x.n;if(x.eu){f.classList.add('meuB');f.onclick=abreB;f.title='Trocar bonequinho'}return f}));q('vaiM').hidden=!p.eu;q('vaiT').textContent=quemVai(p)}
@@ -46,5 +48,5 @@ if(!NA_CABINE){const q=i=>document.getElementById(i),B=(x,c,f)=>{const b=documen
   const p=programa().find(x=>novo?!tinha.has(x.id):x.id===ed),im=novaF;if(p){ed=p.id;if(im!==undefined&&await manda({op:'flyer',id:p.id,img:im}))q('agE').textContent='Salvei o texto, mas o flyer não foi. Tenta de novo.';const e=q('agE').textContent;abre(programa().find(x=>x.id===p.id)||p);q('agE').textContent=e}q('agO').textContent=novo?'Está na agenda.':'Salvo.'};
  q('agA').onclick=async()=>{const b=q('agA');if(!b.dataset.c){b.dataset.c=1;b.textContent='Apagar mesmo?';tApaga=setTimeout(solta,4000);return}solta();const er=await manda({op:'apaga',id:ed});if(er)q('agE').textContent='Não deu agora. Tenta de novo.';else abre(programa()[0]||null)};
  // cinema.js chama quando o telao muda
- self.telaoMudou=()=>{pintaVai();tique()};
+ self.telaoMudou=()=>{pintaVai();tique();tela()};
  document.addEventListener('conta',olha);document.addEventListener('semconta',olha);document.addEventListener('visibilitychange',olha);setInterval(olha,15000);setInterval(tique,1000)}

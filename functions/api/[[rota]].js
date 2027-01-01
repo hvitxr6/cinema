@@ -109,6 +109,12 @@ async function cabine(req,db,eu){const p=await pode(db,eu);if(!p)return json({er
 async function hall(db){const [a,b]=await db.batch([db.prepare("SELECT max(json_extract(dados,'$.titulo')) titulo,max(json_extract(dados,'$.data')) data,avg(json_extract(dados,'$.nota')) m,count(DISTINCT pessoa) n FROM ingressos WHERE json_extract(dados,'$.nota')>0 GROUP BY lower(json_extract(dados,'$.titulo')) ORDER BY count(DISTINCT pessoa)>1 DESC,m DESC,n DESC LIMIT 50"),db.prepare("SELECT titulo,quando,flyer FROM agenda WHERE flyer<>'' AND quando IS NOT NULL")]);
  const dia=q=>new Date(q-108e5).toISOString().slice(0,10).split('-').reverse().join('/'),c=x=>x.toLowerCase();return json(a.results.map(p=>({...p,flyer:b.results.find(s=>dia(s.quando)===p.data&&c(p.titulo).startsWith(c(s.titulo)))?.flyer||''})))}
 
+// Series com colecao: so o dono cria. Apagar nao mexe nos ingressos de ninguem
+async function series(req,db,eu){const lista=async()=>(await db.prepare('SELECT id,nome,temp,total FROM series ORDER BY criada LIMIT 60').all()).results;if(req.method==='GET')return json(await lista());const fim=async(erro='')=>json({lista:await lista(),erro});
+ if(eu.id!==await conf(db,'dono'))return fim('permissao');const o=JSON.parse((await req.text()).slice(0,1000)),id=texto(o.id,24);if(o.op==='apaga'){await db.prepare('DELETE FROM series WHERE id=?').bind(id).run();return fim()}
+ const nome=texto(o.nome,60).replace(/\s+/g,' '),temp=Math.trunc(+o.temp)||1,total=Math.trunc(+o.total)||0;if(!nome)return fim('nome');if(total<2||total>40||temp<1||temp>60)return fim('total');
+ if((await lista()).some(s=>s.id!==id&&s.nome.toLowerCase()===nome.toLowerCase()&&s.temp===temp))return fim('repetida');if(id)await db.prepare('UPDATE series SET nome=?,temp=?,total=? WHERE id=?').bind(nome,temp,total,id).run();else await db.prepare('INSERT INTO series VALUES (?,?,?,?,?)').bind(sorte(5),nome,temp,total,Date.now()).run();return fim()}
+
 export async function onRequest(ctx){const {request:req,env,params}=ctx,rota=(params.rota||[]).join('/'),m=req.method,db=env.DB;
  try{
   if(rota==='entrar'&&m==='GET')return await entrar(ctx);if(rota==='volta'&&m==='GET')return await volta(ctx);
@@ -124,6 +130,7 @@ export async function onRequest(ctx){const {request:req,env,params}=ctx,rota=(pa
   if(!eu)return json({erro:'entre primeiro'},401);
   if(rota==='foto'&&m==='GET'){if(!eu.foto||!eu.foto.startsWith('https://cdn.discordapp.com/'))return json({erro:'sem foto'},404);const r=await fetch(eu.foto);if(!r.ok||!/^image\//.test(r.headers.get('content-type')||''))return json({erro:'sem foto'},404);return new Response(r.body,{headers:{'content-type':r.headers.get('content-type'),'cache-control':'private, max-age=3600','x-content-type-options':'nosniff'}})}
   if(rota==='boneco'&&m==='POST'){const o=JSON.parse((await req.text()).slice(0,200)),n=x=>Math.min(99,Math.abs(x|0));await db.batch([db.prepare('INSERT OR REPLACE INTO bonecos VALUES (?,?,?)').bind(eu.id,n(o.b),n(o.c)),db.prepare('UPDATE vou SET b=?,c=? WHERE pessoa=?').bind(n(o.b),n(o.c),eu.id)]);return json({ok:true})}
+  if(rota==='series'&&(m==='GET'||m==='POST'))return await series(req,db,eu);
   if(rota==='hall'&&m==='GET')return await hall(db);
   if(rota==='ingressos'&&(m==='GET'||m==='PUT'))return await ingressos(req,db,eu);
   if(rota==='cabine'&&m==='POST')return await cabine(req,db,eu);
