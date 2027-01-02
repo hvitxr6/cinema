@@ -57,8 +57,10 @@ function extrasDono({manda,pessoas,fala}){
  let sorteados=new Set();const plano=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
  const olhaRol=async()=>{if(!CONTA.eu)return;try{const d=await api('roletas');sorteados=new Set([...(d.saiu||[]).map(x=>x.n),...(d.rol||[]).map(r=>r.giro?.ganhou)].map(plano).filter(Boolean));quemGirou=new Map((d.rol||[]).filter(r=>r.giro?.ganhou&&r.giro.por).map(r=>[plano(r.giro.ganhou),plano(r.giro.por)]))}catch{}};let quemGirou=new Map();
  const daRoleta=ti=>sorteados.has(plano(ti))||sorteados.has(plano(String(ti).split(/\s*[,:(]|\s[-–]\s/)[0]));
+ // foi o ingresso dourado que escolheu? o dono guarda no navegador o que cada dourado pediu
+ const daOuro=ti=>{const a=plano(ti),b=plano(String(ti).split(/\s*[,:(]|\s[-–]\s/)[0]);return ouros().some(o=>{const u=plano(o.usado);return u&&(u===a||u===b)})};
  document.addEventListener('conta',olhaRol);
- const auto=()=>{const h=+fmt({hour:'2-digit',hourCycle:'h23'},new Date());return [...(ses&&ultimoEp(ses.titulo)?['final']:[]),...(ses&&daRoleta(ses.titulo)?['roletou']:[]),...(h>=2&&h<6?['madrugada']:pessoas.size>=8?['casacheia']:[])]};
+ const auto=()=>{const h=+fmt({hour:'2-digit',hourCycle:'h23'},new Date());return [...(ses&&ultimoEp(ses.titulo)?['final']:[]),...(ses&&daRoleta(ses.titulo)?['roletou']:[]),...(ses&&daOuro(ses.titulo)?['dourada']:[]),...(h>=2&&h<6?['madrugada']:pessoas.size>=8?['casacheia']:[])]};
  const extraIng=()=>({tema:$('ingT').value||temaDe(ses.titulo),carimbos:[...(pend.get('*')||[])].concat(auto()).slice(0,MAX_C)});
  const nomeDe=cid=>cid==='*'?'Todo mundo':cid==='dono'?'Você':[...pessoas.values()].find(p=>p.cid===cid)?.n||pend.get(cid)?.n||'Quem saiu';
  // depois do ingresso geral, manda os de cada um
