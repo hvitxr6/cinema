@@ -29,7 +29,7 @@ const relo=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.flo
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=61;
+const VERSAO=62;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -41,7 +41,7 @@ const quandoE=d=>{const k=x=>fmt({year:'numeric',month:'2-digit',day:'2-digit'},
 const programa=()=>PROGRAMACAO.map(p=>({...p,d:p.quando?new Date(p.quando):null})).filter(p=>!p.d||p.d.getTime()+144e5>Date.now()).sort((a,b)=>(a.d||9e15)-(b.d||9e15));
 function pintaProg(){const l=$('progL');l.replaceChildren();for(const p of programa()){const li=cria('li'),b=cria('button','pc'),im=cria('span','pcI'),t=cria('time'),d=cria('span','pcD'),r=cria('span','pcR'),e=typeof epsDe==='function'&&epsDe(p.titulo+', '+p.info);b.type='button';b.style.setProperty('--c',p.cor);b.dataset.id=p.id||'';b.setAttribute('aria-haspopup','dialog');if(p.id)b.onclick=()=>self.abreSobre?.(p.id);
  // com flyer, o rosto do filme; sem flyer, a arte do ingresso daquele tema
- if(p.flyer)im.style.backgroundImage=`url("${encodeURI(p.flyer)}")`;else{const k=INGRESSOS[temaDe(p.titulo)];im.classList.add('arte');im.innerHTML=unico(`<svg viewBox="340 20 314 330" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${k.arte}</svg>`);b.style.setProperty('--f',k.f)}
+ if(p.flyer)im.style.backgroundImage=`url("${encodeURI(p.flyer.replace(/^\/flyers\//,'/flyers/card/'))}"),url("${encodeURI(p.flyer)}")`;else{const k=INGRESSOS[temaDe(p.titulo)];im.classList.add('arte');im.innerHTML=unico(`<svg viewBox="340 20 314 330" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${k.arte}</svg>`);b.style.setProperty('--f',k.f)}
  if(p.d){const q=quandoE(p.d);t.dateTime=p.quando;if(q.dia.length>4)t.classList.add('pcL');t.append(q.dia,cria('span','',q.data),cria('b','pcH',q.h))}else t.append('Em breve');
  const tipo=e?'Ep. '+e.eps.join(' e '):p.info.split(/[,:]/)[0].trim();r.prepend(...[tipo&&cria('b','',tipo),p.dura&&cria('span','',p.dura)].filter(Boolean));d.append(cria('strong','',p.titulo),r);self.extraProg?.(p,d);b.append(im,t,d);li.append(b);l.append(li)}}
 
