@@ -29,7 +29,7 @@ const relo=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.flo
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=66;
+const VERSAO=67;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -61,7 +61,10 @@ function cabine(){
  const manda=(d,para)=>{try{vdo?.sendData({cinema:1,...d},para)}catch{}};
  let eu;try{eu=JSON.parse(localStorage.dono)}catch{}eu=limpaPessoa(eu||{n:'Cabine',b:6,c:0});
  // quem projeta tambem senta no sofa, sempre primeiro
- const lista=()=>[{n:eu.n,b:eu.b,c:eu.c,k:0},...[...pessoas.values()].map(p=>({n:p.n,b:p.b,c:p.c,k:p.k}))];
+ const lista=()=>[{n:eu.n,b:eu.b,c:eu.c,a:eu.a,k:0},...[...pessoas.values()].map(p=>({n:p.n,b:p.b,c:p.c,a:p.a,l:p.l,k:p.k}))];
+ // a cabine confere o que cada um comprou com pontos e quem marcou cadeira
+ let VIS={cad:{},loja:{}};const puxaVis=async()=>{try{const v=await api('visuais');if(v&&v.cad)VIS=v;for(const x of pessoas.values())x.l=VIS.cad[x.ac]||0}catch{}};puxaVis();setInterval(puxaVis,60000);
+ const temL=(p,it)=>CONTA.eu?.dono&&p.ac===CONTA.eu.cod||(VIS.loja[p.ac]||[]).includes(it);
  let conta=0;const foto=(p,para)=>p.f&&manda({t:'foto',cb:minha.slice(0,8),k:p.k,f:p.f},para);
  // Cada especial e de uma pessoa so; foto propria nao ocupa personagem
  const ocupados=()=>[...pessoas.values()].filter(p=>p.b>=BASE&&!p.f).map(p=>p.b).concat(eu.b>=BASE?[eu.b]:[]);
@@ -131,7 +134,7 @@ function cabine(){
  function sai(id,como=' saiu'){const p=pessoas.get(id);if(!p)return;pessoas.delete(id);X.saiu?.(p);ritmo.delete(id);canais.delete(id);direto();nvUsa();pinta();fala({aviso:p.n+como});estado()}
  async function chegou(id,d){const agora=Date.now();
   if(d.t==='oi'){const cid=String(d.cid||'').slice(0,40);if(fora.has(cid)){manda({t:'fora'},id);setTimeout(()=>pcDe(id)?.close(),400);return}
-   if(pessoas.has(id))return estado(id);const p={...limpaPessoa(d.p),cid,ac:String(d.ac||'').slice(0,16)};if(p.ac&&banC.has(p.ac)){manda({t:'fora'},id);setTimeout(()=>pcDe(id)?.close(),400);return}if(!(CONTA.eu?.dono&&p.ac&&p.ac===CONTA.eu.cod&&p.b<BONECOS.length))p.b=daVez(p.b,$('tema').value);if(!soMeu(p.b,p.ac))p.b%=BASE;p.c%=NC;for(const [i,x] of pessoas)if(x.cid===cid)pessoas.delete(i);if(!p.f&&p.b>=BASE&&ocupados().includes(p.b)){estado(id);return manda({t:'ocupado',b:p.b},id)}p.k=++conta;
+   if(pessoas.has(id))return estado(id);const p={...limpaPessoa(d.p),cid,ac:String(d.ac||'').slice(0,16)};if(p.ac&&banC.has(p.ac)){manda({t:'fora'},id);setTimeout(()=>pcDe(id)?.close(),400);return}if(!(CONTA.eu?.dono&&p.ac&&p.ac===CONTA.eu.cod&&p.b<BONECOS.length))p.b=daVez(p.b,$('tema').value);if(!soMeu(p.b,p.ac))p.b%=BASE;if(!(p.c>BRANCO&&temL(p,'cor'+p.c)))p.c%=NC;if(p.a&&!temL(p,'ac'+p.a))p.a=0;p.l=VIS.cad[p.ac]||0;for(const [i,x] of pessoas)if(x.cid===cid)pessoas.delete(i);if(!p.f&&p.b>=BASE&&ocupados().includes(p.b)){estado(id);return manda({t:'ocupado',b:p.b},id)}p.k=++conta;
    const nomes=new Set([eu.n,...[...pessoas.values()].map(x=>x.n)]);if(nomes.has(p.n)){let k=2;while(nomes.has(p.n.slice(0,10)+' '+k))k++;p.n=p.n.slice(0,10)+' '+k}
    p.teto=tetos.get(cid)||'a';pessoas.set(id,p);nvUsa();const pc=pcDe(id);if(pc){pc.entrou=true;firme(pc)}for(const x of pessoas.values())if(x!==p)foto(x,id);foto(p);pinta();fala({aviso:p.n+' entrou'});mandaTeto(id,p);manda({t:'dentro',k:p.k,wu:wcUsou.has(chaveWc(p)),wm:wc?.k===(p.ac||p.cid)},id);X.entrou(id);return estado()}
   const p=pessoas.get(id);if(!p)return;const r=ritmo.get(id)||{m:[],p:0};ritmo.set(id,r);
@@ -222,14 +225,15 @@ function cabine(){
 
 function plateia(){
  const v=$('filme');let noSaguao=true,vdo,est={nome:'',com:0,filme:false,pausado:false,gente:[]},dentro=false,expulso=false,ligado=false,janela=null,novas=0,ac,ganho,fonte;
- let eu;try{eu=JSON.parse(localStorage.eu)}catch{}eu=eu?limpaPessoa(eu):{n:'',b:Math.random()*BASE|0,c:Math.random()*NC|0};const temaL=new URLSearchParams(location.search).get('tema');let tema=temaL??TEMA_ATUAL;eu.c%=NC;const querB=eu.b;eu.b=daVez(eu.b,tema);const cid=sessionStorage.cid||(sessionStorage.cid=crypto.randomUUID());
+ let eu;try{eu=JSON.parse(localStorage.eu)}catch{}eu=eu?limpaPessoa(eu):{n:'',b:Math.random()*BASE|0,c:Math.random()*NC|0};const temaL=new URLSearchParams(location.search).get('tema');let tema=temaL??TEMA_ATUAL;if(eu.c<=BRANCO)eu.c%=NC;const querB=eu.b;eu.b=daVez(eu.b,tema);const cid=sessionStorage.cid||(sessionStorage.cid=crypto.randomUUID());
  $('texto').textContent='Escolhe seu bonequinho, senta no sofá e deixa a voz rolando na Sala 1.';$('entrada').hidden=false;$('apelido').value=eu.n==='Sem nome'?'':eu.n;
  let cabF;const fotos=new Map(),comFoto=p=>({...p,f:p?.f||fotos.get(p?.k)||''});
  let meuK=0;const X=extrasGaleria({manda:d=>manda(d),eu:()=>eu,lugar:()=>meuK,aberta:()=>ligado&&dentro,mostraDepois:x=>{document.body.classList.toggle('avaliando',x);if(!x)mostra()}});const J=jogosGaleria({manda:d=>manda(d),vendo:()=>dentro&&!$('tela').hidden&&!est.pausado&&!contando(),ligado:()=>!!est.jg&&est.filme});const contando=()=>ligado&&est.com>Date.now();self.contaFilme=()=>contando()?est.com-Date.now():0;$('sairDepois').onclick=()=>{$('depois').hidden=true;document.body.classList.remove('avaliando');mostra()};
  new MutationObserver(()=>$('tela').classList.toggle('reage',!$('reaCx').hidden)).observe($('reaCx'),{attributes:true,attributeFilter:['hidden']});
  // Intervalo: com contagem se a cabine escolheu, so o aviso se nao
  const rotP=()=>{const r=est.volta?est.volta-Date.now():0;$('pausado').textContent=est.wn&&r>0?'Pausa de banheiro: '+est.wn+' volta em '+minSeg(r):!est.volta?'Pausado, já volta':r>0?'Intervalo, volta em '+minSeg(r):'Já vai voltar'};setInterval(()=>{if(est.pausado&&est.volta)rotP()},500);
- const senta=(l,onde='fila')=>{const f=$(onde);f.replaceChildren();const ps=l.map(comFoto).map(limpaPessoa).slice(0,12).map(p=>{const e=cria('div','pes'),g=cria('div','fig');g.innerHTML=boneco(p,false);if(p.b>=BASE&&!p.f){g.firstChild.classList.add('esp');e.classList.add('gr')}const n=cria('span','',p.n);n.style.color=CORES[p.c];e.append(n,g);return e});ps.splice(Math.ceil(ps.length/2),0,(()=>{const x=cria('div');x.innerHTML=unico($('tpip').innerHTML);return x.firstElementChild})());f.append(...ps)};
+ const emOrdem=l=>{const ok=l.filter(p=>p.k&&p.l>=2&&p.l<=12),usados=new Set(),fixo=new Map();for(const p of [...ok].sort((a,b)=>a.k-b.k))if(!usados.has(p.l)){usados.add(p.l);fixo.set(p,p.l)}let n=1;const pos=new Map();for(const p of l){if(fixo.has(p))continue;if(!p.k){pos.set(p,1);continue}do n++;while(usados.has(n));pos.set(p,n)}for(const [p,v] of fixo)pos.set(p,v);return [...l].sort((a,b)=>pos.get(a)-pos.get(b))};
+ const senta=(l,onde='fila')=>{const f=$(onde);f.replaceChildren();const ps=emOrdem(l).map(comFoto).map(limpaPessoa).slice(0,12).map(p=>{const e=cria('div','pes'),g=cria('div','fig');g.innerHTML=boneco(p,false);if(p.b>=BASE&&!p.f){g.firstChild.classList.add('esp');e.classList.add('gr')}const n=cria('span','',p.n);n.style.color=CORES[p.c];e.append(n,g);return e});ps.splice(Math.ceil(ps.length/2),0,(()=>{const x=cria('div');x.innerHTML=unico($('tpip').innerHTML);return x.firstElementChild})());f.append(...ps)};
  const prova=()=>{[...$('escB').children,...$('escE').children].forEach(b=>{const i=+b.dataset.b;b.classList.toggle('on',i===eu.b);b.innerHTML=boneco({b:i,c:eu.c});b.setAttribute('aria-pressed',i===eu.b&&!eu.f);if(eu.f)b.classList.remove('on');const o=(est.ocup||[]).includes(i);b.disabled=o;b.title=BONECOS[i][0]+(o?' (já escolhido)':'')});$('semFoto').hidden=!eu.f;$('minhaFoto').textContent=eu.f?'Trocar a foto':'Usar uma foto minha';[...$('escC').children].forEach((b,i)=>{b.classList.toggle('on',i===eu.c);b.setAttribute('aria-pressed',i===eu.c)});senta([{...eu,n:$('apelido').value||'Você'}])};
  const fazB=()=>{$('escB').replaceChildren();$('escE').replaceChildren();BONECOS.forEach(([n],i)=>{if((daVez(i,tema)!==i&&!CONTA.eu?.dono)||!soMeu(i,CONTA.eu?.cod))return;const b=cria('button');b.dataset.b=i;b.setAttribute('aria-label',n);b.title=n;b.onclick=()=>{eu.b=i;eu.f='';prova()};$(i<BASE?'escB':'escE').append(b)});const so=Object.keys(SO).some(b=>SO[b]===CONTA.eu?.cod);$('esp').hidden=!TEMAS[tema]&&!so&&!CONTA.eu?.dono;$('espN').textContent=CONTA.eu?.dono?'Todos os especiais, porque você é o dono':(TEMAS[tema]?'Especial da sessão: '+TEMAS[tema].nome:'')+(so?(TEMAS[tema]?', e o que é só seu':'Só seu'):'')};document.addEventListener('conta',()=>{if(CONTA.eu?.dono&&querB<BONECOS.length&&querB!==eu.b&&!(est?.ocup||[]).includes(querB)){eu.b=querB;fazB();prova()}});fazB();CORES.slice(0,NC).forEach((c,i)=>{const b=cria('button');b.style.background=c;b.setAttribute('aria-label','Cor '+(i+1));b.onclick=()=>{eu.c=i;prova()};$('escC').append(b)});
  $('minhaFoto').onclick=()=>$('arq').click();$('semFoto').onclick=()=>{eu.f='';prova()};
