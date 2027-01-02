@@ -29,7 +29,7 @@ const relo=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.flo
 function plim(ctx){[660,880].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.16;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.32)})}
 
 // Versao: se o navegador guardou uma pagina antiga, abre a nova sozinho (uma vez por versao, para nunca ficar em volta)
-const VERSAO=57;
+const VERSAO=58;
 async function versaoNova(){try{const r=await fetch('versao.txt?'+Date.now(),{cache:'no-store'});const n=r.ok?parseInt(await r.text()):0;return n>VERSAO?n:0}catch{return 0}}
 function renova(n){if(sessionStorage.renovou===String(n))return false;sessionStorage.renovou=n;const u=new URL(location.href);u.searchParams.set('v',n);location.replace(u);return true}
 versaoNova().then(n=>n&&!window.ocupado&&renova(n));
@@ -128,7 +128,7 @@ function cabine(){
  function fala(m){escreve($('msgsD'),m);manda({t:'msg',...m})}
  const pcDe=id=>{const c=vdo?.connections?.get(id);return c?.publisher?.pc};
  function tira(id){const p=pessoas.get(id);if(!p)return;fora.add(p.cid);nomesFora.set(p.cid,p);manda({t:'fora'},id);sai(id,' foi tirado da sala');setTimeout(()=>pcDe(id)?.close(),400)}
- function sai(id,como=' saiu'){const p=pessoas.get(id);if(!p)return;pessoas.delete(id);ritmo.delete(id);canais.delete(id);direto();nvUsa();pinta();fala({aviso:p.n+como});estado()}
+ function sai(id,como=' saiu'){const p=pessoas.get(id);if(!p)return;pessoas.delete(id);X.saiu?.(p);ritmo.delete(id);canais.delete(id);direto();nvUsa();pinta();fala({aviso:p.n+como});estado()}
  async function chegou(id,d){const agora=Date.now();
   if(d.t==='oi'){const cid=String(d.cid||'').slice(0,40);if(fora.has(cid)){manda({t:'fora'},id);setTimeout(()=>pcDe(id)?.close(),400);return}
    if(pessoas.has(id))return estado(id);const p={...limpaPessoa(d.p),cid,ac:String(d.ac||'').slice(0,16)};if(p.ac&&banC.has(p.ac)){manda({t:'fora'},id);setTimeout(()=>pcDe(id)?.close(),400);return}p.b=daVez(p.b,$('tema').value);if(!soMeu(p.b,p.ac))p.b%=BASE;p.c%=NC;for(const [i,x] of pessoas)if(x.cid===cid)pessoas.delete(i);if(!p.f&&p.b>=BASE&&ocupados().includes(p.b)){estado(id);return manda({t:'ocupado',b:p.b},id)}p.k=++conta;
@@ -164,7 +164,7 @@ function cabine(){
  setInterval(()=>{const a=Date.now(),dt=Math.min(5000,a-passouT);passouT=a;if(!filme||pausado||contando()||temToc()&&!toc.a)return;passou.set('',(passou.get('')||0)+dt);for(const p of pessoas.values())passou.set(p.cid,(passou.get(p.cid)||0)+dt)},2000);
  self.tempoPassado=()=>Math.round((passou.get('')||0)/6e4);
  const wcFim=()=>{wc=null;mandaToc('toca');pausa(false)};
- function wcPede(id,p){const nao=m=>manda({t:'wcr',ok:0,m},id);if(!wcOn())return nao('A pausa de banheiro está desligada agora.');if(pausado||contando())return nao('O filme já está pausado.');if(wcUsou.has(chaveWc(p)))return nao('Você já usou a sua neste filme.');wcUsou.add(chaveWc(p));wc={k:p.ac||p.cid,n:p.n};mandaToc('pausa');manda({t:'wcr',ok:1},id);pausa(true,5,'Pausa de banheiro: '+p.n+' volta em até 5 minutos')}
+ function wcPede(id,p){const nao=m=>manda({t:'wcr',ok:0,m},id);if(!wcOn())return nao('A pausa de banheiro está desligada agora.');if(pausado||contando())return nao('O filme já está pausado.');if(wcUsou.has(chaveWc(p)))return nao('Você já usou a sua neste filme.');wcUsou.add(chaveWc(p));X.wc?.(p);wc={k:p.ac||p.cid,n:p.n};mandaToc('pausa');manda({t:'wcr',ok:1},id);pausa(true,5,'Pausa de banheiro: '+p.n+' volta em até 5 minutos')}
  let relP;function pausa(x,m=x?+$('tempoP').value:0,txt){pausado=x;if(!x)wc=null;volta=m?Date.now()+m*60000:0;some();clearInterval(relP);const rot=()=>{$('alterna').textContent=rotA();if(volta&&Date.now()>=volta){clearInterval(relP);if(pausado){plim(ac);if(wc)wcFim()}}};rot();if(m)relP=setInterval(rot,500);$('tempoP').hidden=x||!filme;fala({aviso:txt||(x?m?'Intervalo de '+m+' minutos':'Pausado, já volta':'Voltou!')});estado()}
  // Contagem para o filme: todo mundo ve o relogio, e a imagem so aparece no zero
  let relC,ultC=99;function marca(min){clearInterval(relC);ultC=99;alvo=min?Date.now()+min*60000:0;let avisou=false;const rot=()=>{const r=alvo-Date.now(),b=$('contar');{const s=Math.ceil(r/1000);if(alvo&&s<=10&&s>=1&&s!==ultC){ultC=s;self.som?.bip(s)}}if(alvo&&r<=0){clearInterval(relC);alvo=0;iniF=Date.now();X.zera();if(!self.som?.vai())plim(ac);const t=filme?'Dá o play no filme! A galera já está vendo.':'A contagem acabou. Escolhe o filme e transmite.';aviso(t);document.title='▶ Dá o play';setTimeout(()=>{if($('aviso').textContent===t)aviso();some()},15000);estado()}else if(alvo&&r<=10000&&!avisou){avisou=true;if(!self.som?.ok())plim(ac);aviso('Prepara o play: faltam 10 segundos.')}

@@ -10,8 +10,17 @@ const MINIMO=+(sessionStorage.minimo??300000); // so pede nota e da ingresso se 
 let usaOuro=null;
 // ---- Ingressos: iguais para a galera e para a cabine
 const guarda=()=>{try{return JSON.parse(localStorage.ingressos||'[]')}catch{return []}};
+// carimbos da turma que saem do historico de cada um: confirmou e veio, dupla, serie completa ate aqui, voltou
+function daHistoria(t,l,p,ini){const c=[],v=l.filter(x=>x.id!==t.id),dia=x=>{const m=/(\d\d)\/(\d\d)\/(\d{4})/.exec(x.data||'');return m?Date.UTC(+m[3],m[2]-1,+m[1]):0};
+ if(typeof PROGRAMACAO!=='undefined'&&PROGRAMACAO.some(s=>s.eu&&s.quando&&Math.abs(s.quando-ini)<4*36e5))c.push('confirmou');
+ for(const g of t.gente||[])if(g.n&&g.n!==p.n){const n=1+v.filter(x=>(x.gente||[]).some(y=>y.n===g.n)).length;if(n%5===0){c.push('parceiro');break}}
+ const s=typeof serieDe==='function'&&serieDe(t.titulo);if(s){const top=Math.max(...s.eps);if(top>=2){const vi=new Set(s.eps);for(const x of v){const o=serieDe(x.titulo);if(o&&o.s===s.s)o.eps.forEach(e=>vi.add(e))}if(Array.from({length:top},(_,i)=>i+1).every(e=>vi.has(e)))c.push('serie')}}
+ const u=Math.max(0,...v.map(dia));if(u&&dia(t)-u>30*864e5)c.push('voltou');
+ const sem=1+v.filter(x=>{const z=dia(t)-dia(x);return dia(x)&&z>=0&&z<7*864e5}).length;if(sem%3===0)c.push('sequencia');
+ if(typeof t.lugar==='number'){let s=1;for(let i=v.length-1;i>=0&&v[i].lugar===t.lugar;i--)s++;if(s>=3&&s%3===0)c.push('cativo');const lu=new Set(v.map(x=>x.lugar).filter(x=>typeof x==='number'));if(!lu.has(t.lugar)&&(lu.size+1)%5===0)c.push('troca')}return c}
 function fazIngresso(fim,p,lugar,nota,txt){const l=guarda();let t=l.find(x=>x.id===fim.id);if(!t){t={id:fim.id,num:(l.at(-1)?.num||0)+1};l.push(t)}const d=new Date(fim.ini),marco=MARCO_C[t.num];
  Object.assign(t,{titulo:fim.titulo,data:fmt({day:'2-digit',month:'2-digit',year:'numeric'},d),hora:fmt({hour:'2-digit',minute:'2-digit'},d).replace(':','h'),ouro:fim.ouro||t.ouro||'',lugar:lugar||1,turma:fim.turma,gente:fim.gente,tema:fim.tema,min:(fim.min&&!NA_CABINE&&self.viuMin!=null?self.viuMin:fim.min)||t.min||0,carimbos:[...new Set([...(marco?[marco]:[]),...carsDe(t),...(fim.carimbos||[])])].slice(0,MAX_C),nota:nota||t.nota||0,txt:nota?txt:t.txt||'',p});
+ if(!t.hist){t.hist=1;try{t.carimbos=[...new Set([...t.carimbos,...daHistoria(t,l,p,fim.ini)])].slice(0,MAX_C)}catch{}}
  while(l.length>200)l.shift();try{localStorage.ingressos=JSON.stringify(l)}catch{}return t}
 // Clicou, vira: frente e verso
 const cartao=t=>{const b=cria('button','cartao'+(t.ouro&&!t.usado?' ouro':''));b.type='button';b.title='Ver de perto';b.setAttribute('aria-label','Ver de perto o ingresso de '+t.titulo);const d=cria('span','giro'),f=cria('span','lado'),v=cria('span','lado atras');f.innerHTML=ingresso(t);v.innerHTML=verso(t);d.append(f,v);b.append(d);b.onclick=()=>perto(t);return b};
@@ -33,17 +42,27 @@ function extrasDono({manda,pessoas,fala}){
  enche($('ingT'),INGRESSOS,'Automático pelo nome');enche($('avT'),INGRESSOS,'Automático pelo nome');
  // carimbos: quais, para quem. Antes do fim ficam esperando; depois entram no ingresso na hora
  const pend=new Map(),escC=new Set(),escP=new Set();let ultimo=null;
+ // quem chegou quando (a primeira vez), para os carimbos de chegada; o horario marcado vem da agenda
+ const chegada=new Map();
+ const marcaHora=async()=>{if(!CONTA.eu)return;try{const d=await api('agenda'),p=(d.lista||[]).filter(p=>p.quando&&Math.abs(p.quando-Date.now())<4*36e5).sort((a,b)=>Math.abs(a.quando-Date.now())-Math.abs(b.quando-Date.now()))[0];if(p&&ses)ses.marcado=p.quando}catch{}};
+ const daTurma=()=>{const r=new Map();if(!ses?.aberta)return r;const ref=ses.marcado||ses.ini,l=[...pessoas.values()],top=Math.max(0,...l.map(p=>ses.rea.get(p.cid)||0)),tt=Math.max(0,...l.map(p=>ses.tom.get(p.cid)||0)),mt=Math.max(0,...l.map(p=>ses.msg.get(p.cid)||0)),ord=l.filter(p=>chegada.has(p.cid)).sort((a,b)=>chegada.get(a.cid)-chegada.get(b.cid));
+  for(const p of l){const c=[],t=chegada.get(p.cid);if(l.length>1&&ord[0]===p)c.push('pioneiro');if(t&&t<=ref-6e5)c.push('cedo');else if(t&&t<=ref+12e4)c.push('pontual');if(top>=15&&(ses.rea.get(p.cid)||0)===top)c.push('animado');if(t&&t<=ses.ini+12e4&&(ses.longe.get(p.cid)||0)<6e4&&!ses.fora.has(p.cid))c.push('colado');if(tt>=3&&(ses.tom.get(p.cid)||0)===tt)c.push('tomate');if(l.length>=2&&t&&t<=ses.ini+12e4&&!ses.msg.get(p.cid)&&!ses.rea.get(p.cid))c.push('quieto');if(t&&t>ses.ini+6e5)c.push('atrasado');if(ses.wc.has(p.cid))c.push('banheiro');if(mt>=20&&(ses.msg.get(p.cid)||0)===mt)c.push('falou');c.push(...tambem(p.b,p.n));r.set(p.cid,c)}r.set('dono',tambem(souEu().b,CONTA.eu?.nome||souEu().n));return r};
+ const tambem=(b,n)=>{const c=[],tm=$('tema').value,fx=typeof faixa!=='undefined'&&faixa[tm];if(fx&&b>=fx[0]&&b<fx[1])c.push('camisa');const rq=quemGirou.get(plano(ses.titulo))||quemGirou.get(plano(String(ses.titulo).split(/\s*[,:(]|\s[-–]\s/)[0])),a=plano(n);if(rq&&a&&(rq===a||rq.split(' ')[0]===a.split(' ')[0]))c.push('girou');return c};
+ document.addEventListener('jogouD',e=>{if(ses&&!ses.aberta&&e.detail.k==='tomate')ses.tom.set(e.detail.cid,(ses.tom.get(e.detail.cid)||0)+1)});
+ // nota certeira: 2 minutos depois do fim, quem deu a nota igual a media (com 3 notas ou mais)
+ const certeira=id=>{if(!ses||ses.id!==id)return;const n=[...ses.notas.entries()],m=n.length?Math.round(n.reduce((s,[,x])=>s+x.v,0)/n.length*2)/2:0,dar=new Map(),poe1=(cid,k)=>dar.set(cid,[...(dar.get(cid)||[]),k]);if(n.length>=2)poe1(n[0][0],'primnota');if(n.length>=3)for(const [cid,x] of n){if(x.v===m)poe1(cid,'certeira');else if(x.v<=m-2)poe1(cid,'contra')}
+  for(const [cid,c] of dar){if(cid==='dono'){if(meuFim&&meuFim.id===id){const x=ses.notas.get('dono');meuFim.carimbos=[...new Set([...(meuFim.carimbos||[]),...c])].slice(0,MAX_C);meuIngresso(meuFim,x.v,x.txt)}continue}for(const [pid,p] of pessoas)if(p.cid===cid)manda({t:'carimba',id,c},pid)}};
  const poe=(cid,c)=>{const s=pend.get(cid)||new Set();c.forEach(x=>s.add(x));pend.set(cid,s)};
  // foi a roleta que escolheu? vale o nome inteiro, ou o que vem antes de "ep. 2", "parte 1"...
  let sorteados=new Set();const plano=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
- const olhaRol=async()=>{if(!CONTA.eu)return;try{const d=await api('roletas');sorteados=new Set([...(d.saiu||[]).map(x=>x.n),...(d.rol||[]).map(r=>r.giro?.ganhou)].map(plano).filter(Boolean))}catch{}};
+ const olhaRol=async()=>{if(!CONTA.eu)return;try{const d=await api('roletas');sorteados=new Set([...(d.saiu||[]).map(x=>x.n),...(d.rol||[]).map(r=>r.giro?.ganhou)].map(plano).filter(Boolean));quemGirou=new Map((d.rol||[]).filter(r=>r.giro?.ganhou&&r.giro.por).map(r=>[plano(r.giro.ganhou),plano(r.giro.por)]))}catch{}};let quemGirou=new Map();
  const daRoleta=ti=>sorteados.has(plano(ti))||sorteados.has(plano(String(ti).split(/\s*[,:(]|\s[-–]\s/)[0]));
  document.addEventListener('conta',olhaRol);
  const auto=()=>{const h=+fmt({hour:'2-digit',hourCycle:'h23'},new Date());return [...(ses&&ultimoEp(ses.titulo)?['final']:[]),...(ses&&daRoleta(ses.titulo)?['roletou']:[]),...(h>=2&&h<6?['madrugada']:pessoas.size>=8?['casacheia']:[])]};
  const extraIng=()=>({tema:$('ingT').value||temaDe(ses.titulo),carimbos:[...(pend.get('*')||[])].concat(auto()).slice(0,MAX_C)});
  const nomeDe=cid=>cid==='*'?'Todo mundo':cid==='dono'?'Você':[...pessoas.values()].find(p=>p.cid===cid)?.n||pend.get(cid)?.n||'Quem saiu';
  // depois do ingresso geral, manda os de cada um
- const entrega=f=>{for(const [id,p] of pessoas){const c=[...(pend.get(p.cid)||[])];if(c.length)manda({t:'carimba',id:f.id,c},id)}f.carimbos=[...new Set([...(f.carimbos||[]),...(pend.get('dono')||[])])];ultimo=f;pend.clear();escC.clear();escP.clear();pintaCar();return f};
+ const entrega=f=>{const tu=f.id===ses?.id?daTurma():new Map();for(const [id,p] of pessoas){const c=[...new Set([...(pend.get(p.cid)||[]),...(tu.get(p.cid)||[])])];if(c.length)manda({t:'carimba',id:f.id,c},id)}if(tu.size){chegada.clear();for(const p of pessoas.values())chegada.set(p.cid,Date.now())}f.carimbos=[...new Set([...(f.carimbos||[]),...(pend.get('dono')||[]),...(tu.get('dono')||[])])];ultimo=f;pend.clear();escC.clear();escP.clear();pintaCar();return f};
  let grupo='Da sessão';const abasC=Object.keys(GRUPOS_C).map(g=>{const b=cria('button','',g);b.type='button';b.onclick=()=>{grupo=g;pintaCar()};$('carG').append(b);return [g,b]});
  function pintaCar(){for(const [g,b] of abasC){const n=GRUPOS_C[g].filter(k=>escC.has(k)).length;b.textContent=g+(n?' ('+n+')':'');b.setAttribute('aria-pressed',g===grupo)}
   for(const b of $('carE').children){const x=escC.has(b.dataset.k);b.hidden=!GRUPOS_C[grupo].includes(b.dataset.k);b.classList.toggle('on',x);b.setAttribute('aria-pressed',x)}
@@ -55,7 +74,7 @@ function extrasDono({manda,pessoas,fala}){
   if(ultimo){const alvo=[...pessoas].filter(([,p])=>todos||escP.has(p.cid));for(const [id] of alvo)manda({t:'carimba',id:ultimo.id,c},id);if(todos||escP.has('dono')){ultimo.carimbos=[...new Set([...(ultimo.carimbos||[]),...c])].slice(0,MAX_C);meuIngresso(ultimo)}const quem=todos?['a galera toda']:[...alvo.map(([,p])=>p.n),...(escP.has('dono')?[souEu().n]:[])];if(quem.length)fala({aviso:'Carimbo '+n+' para '+quem.join(', ')})}
   else for(const cid of escP)poe(cid,c);
   $('carB').textContent=ultimo?'Carimbado':'Guardado para o fim';setTimeout(()=>$('carB').textContent='Carimbar',1600);escC.clear();escP.clear();pintaCar();mostraIng()};
- const mostraIng=()=>{const ti=$('nome').value.trim()||'Cinema',d=new Date();$('ingV').innerHTML=ingresso({titulo:ti,tema:$('ingT').value||temaDe(ti),carimbos:[...(pend.get('*')||[])],data:fmt({day:'2-digit',month:'2-digit',year:'numeric'},d),hora:fmt({hour:'2-digit',minute:'2-digit'},d).replace(':','h'),turma:pessoas.size||1,num:1,id:'previa',p:JSON.parse(localStorage.dono||'{"n":"Galera","b":6,"c":0}')})};
+ const mostraIng=()=>{const ti=$('nome').value.trim()||'Cinema',d=new Date();$('ingV').innerHTML=ingresso({titulo:ti,tema:$('ingT').value||temaDe(ti),carimbos:[...(pend.get('*')||[])],data:fmt({day:'2-digit',month:'2-digit',year:'numeric'},d),hora:fmt({hour:'2-digit',minute:'2-digit'},d).replace(':','h'),turma:pessoas.size+1,num:1,id:'previa',p:JSON.parse(localStorage.dono||'{"n":"Galera","b":6,"c":0}')})};
  for(const x of ['ingT'])$(x).addEventListener('change',mostraIng);$('nome').addEventListener('input',mostraIng);mostraIng();
  const premia=()=>mostraIng();
  $('avN').value=localStorage.nome||'';{const x=new Intl.DateTimeFormat('en-CA',{timeZone:TZ}).format(new Date());$('avD').value=x}
@@ -79,14 +98,17 @@ function extrasDono({manda,pessoas,fala}){
  $('dF').onsubmit=e=>{e.preventDefault();const v=+$('dN').value,x=$('dT').value.trim().slice(0,140);if(!v||!meuFim)return;if(ses&&ses.id===meuFim.id){ses.notas.set('dono',{p:souEu(),v,txt:x});const m=pintaNotas();manda({t:'media',id:ses.id,m,n:ses.notas.size})}meuIngresso(meuFim,v,x);$('dS').textContent='Guardado';setTimeout(()=>$('dS').textContent='Dar minha nota',1500)};
  pintaCar();$('dM').onclick=abreCol;$('fechaIng').onclick=()=>$('colecao').close();
  const this_={texto,
-  entrou(id){placar(id)},mudou(){pintaCar()},
-  comecou(){ses={id:Math.random().toString(36).slice(2,12),ini:Date.now(),notas:new Map(),aberta:false,veio:new Map()};olhaRol();$('nota').hidden=true;ultimo=null;pintaCar()},
+  entrou(id){const p=pessoas.get(id);if(p&&!chegada.has(p.cid))chegada.set(p.cid,Date.now());if(p&&ses?.fora.has(p.cid)){ses.longe.set(p.cid,(ses.longe.get(p.cid)||0)+Date.now()-ses.fora.get(p.cid));ses.fora.delete(p.cid)}placar(id);mostraIng()},
+  wc(p){if(ses&&!ses.aberta)ses.wc.add(p.cid)},
+  saiu(p){if(ses&&!ses.aberta&&!ses.fora.has(p.cid))ses.fora.set(p.cid,Date.now());mostraIng()},mudou(){pintaCar()},
+  comecou(){ses={id:Math.random().toString(36).slice(2,12),ini:Date.now(),notas:new Map(),aberta:false,veio:new Map(),rea:new Map(),msg:new Map(),wc:new Set(),tom:new Map(),fora:new Map(),longe:new Map()};olhaRol();marcaHora();$('nota').hidden=true;ultimo=null;pintaCar()},
   zera(){if(ses)ses.ini=Date.now()},
-  acabou(titulo){if(!ses||Date.now()-ses.ini<MINIMO)return;ses.titulo=(titulo||'Sessão de cinema').slice(0,80);ses.aberta=true;pintaNotas();const f={id:ses.id,titulo:ses.titulo,ini:ses.ini,min:self.tempoPassado?.()||Math.round((Date.now()-ses.ini)/6e4),turma:pessoas.size+1,...extraIng(),gente:gente()};manda({t:'avalia',...f});entrega(f);sorteia(f,$('ouro').checked);meuIngresso(f);premia()},
+  acabou(titulo){if(!ses||Date.now()-ses.ini<MINIMO)return;ses.titulo=(titulo||'Sessão de cinema').slice(0,80);ses.aberta=true;pintaNotas();const f={id:ses.id,titulo:ses.titulo,ini:ses.ini,min:self.tempoPassado?.()||Math.round((Date.now()-ses.ini)/6e4),turma:pessoas.size+1,...extraIng(),gente:gente()};manda({t:'avalia',...f});entrega(f);sorteia(f,$('ouro').checked);meuIngresso(f);premia();setTimeout(()=>certeira(f.id),12e4)},
   brinde(b){const f={...b,turma:pessoas.size+1,gente:gente()};manda({t:'brinde',...f});entrega(f);sorteia(f,$('avO').checked);$('nota').hidden=false;if(!ses)$('nTit').textContent=b.titulo;meuIngresso(f);fala({aviso:'Ingresso liberado: '+b.titulo})},
   chegou(p,d,id){
+   if(d.t==='msg'&&ses&&!ses.aberta)ses.msg.set(p.cid,(ses.msg.get(p.cid)||0)+1);
    if(d.t==='usaouro'){const l=ouros(),o=l.find(x=>x.tok===d.tok&&x.id===d.id),txt=String(d.txt||'').replace(/\s+/g,' ').trim().slice(0,40);if(!o||o.usado||!txt){manda({t:'ouroR',id:d.id,ok:false},id);return true}o.usado=txt;localStorage.ouros=JSON.stringify(l);manda({t:'ouroR',id:d.id,ok:true,txt},id);fala({aviso:p.n+' usou o dourado e escolheu: '+txt});manda({t:'festa'});$('ouroQ').textContent=p.n+' usou o dourado: '+txt;return true}
-   if(d.t==='rea'){const i=d.i|0,a=Date.now(),r=(ritmo.get(p)||[]).filter(x=>a-x<4000);if(!REACOES[i]||r.length>=6)return true;r.push(a);ritmo.set(p,r);manda({t:'rea',i});sobe($('sobeD'),i);return true}
+   if(d.t==='rea'){const i=d.i|0,a=Date.now(),r=(ritmo.get(p)||[]).filter(x=>a-x<4000);if(!REACOES[i]||r.length>=6)return true;r.push(a);ritmo.set(p,r);if(ses)ses.rea.set(p.cid,(ses.rea.get(p.cid)||0)+1);manda({t:'rea',i});sobe($('sobeD'),i);return true}
    if(d.t==='vota'){const i=d.i|0;if(voto&&!voto.fim&&d.id===voto.id&&i>=0&&i<voto.ops.length){voto.v.set(p.cid,i);pintaVoto();placar()}return true}
    if(d.t==='nota'){const v=Math.round(d.v*2)/2;if(ses?.aberta&&d.id===ses.id&&v>=.5&&v<=5){ses.notas.set(p.cid,{p:{...p},v,txt:String(d.txt||'').replace(/\s+/g,' ').trim().slice(0,140)});const m=pintaNotas();manda({t:'media',id:ses.id,m,n:ses.notas.size})}return true}
    return false}};return this_}

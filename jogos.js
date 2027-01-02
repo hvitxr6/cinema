@@ -52,7 +52,7 @@ function jogosGaleria({manda,vendo,ligado}){let saldo=null,livre=0,indo=0;const 
 function jogosDono({manda,mudou,vendo,nome}){const fila=[];let ult=0,rodando=false,on=localStorage.jogos!=='0';
  const solta=(k,n)=>{const s=Math.random()*2**31|0;ult=Date.now();manda({t:'jogou',k,s,n});joga($('jogoD'),k,s,n)};
  // uma de cada vez; so gasta o ponto na hora em que aparece
- const roda=async()=>{if(rodando)return;rodando=true;while(fila.length){const f=ult+DURA-Date.now();if(f>0){await new Promise(r=>setTimeout(r,f));continue}const x=fila.shift();if(x.k){solta(x.k,nome());continue}let d;try{d=await postaJ({op:'vale',cod:x.cod})}catch{d={erro:'falhou'}}if(d.ok&&jogadaDe(d.tipo))solta(d.tipo,x.p.n);manda({t:'jogaR',ok:!!d.ok,erro:d.erro},x.id)}rodando=false};
+ const roda=async()=>{if(rodando)return;rodando=true;while(fila.length){const f=ult+DURA-Date.now();if(f>0){await new Promise(r=>setTimeout(r,f));continue}const x=fila.shift();if(x.k){solta(x.k,nome());continue}let d;try{d=await postaJ({op:'vale',cod:x.cod})}catch{d={erro:'falhou'}}if(d.ok&&jogadaDe(d.tipo)){solta(d.tipo,x.p.n);document.dispatchEvent(new CustomEvent('jogouD',{detail:{k:d.tipo,cid:x.p.cid}}))}manda({t:'jogaR',ok:!!d.ok,erro:d.erro},x.id)}rodando=false};
  const pinta=()=>{$('jgL').textContent=on?'Desligar jogadas':'Ligar jogadas'};pinta();
  $('jgL').onclick=()=>{on=!on;localStorage.jogos=on?'1':'0';if(!on){for(const x of fila.splice(0))if(x.id)manda({t:'jogaR',ok:false,erro:'desligado'},x.id);$('jogoD').replaceChildren();manda({t:'paraJ'})}pinta();mudou()};
  JOGADAS.forEach(j=>$('jgD').append(botaoJ(j,()=>{if(!fila.some(x=>x.k)&&fila.length<4){fila.push({k:j[0]});roda()}},false)));
